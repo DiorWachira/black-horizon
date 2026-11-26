@@ -101,13 +101,31 @@ js/audio/seaShanties.js    The crew's four shanties: formant voices, chorus, sto
 js/data/profileManager.js  Captain profiles, notoriety ranks, auto-save, export/import (pure, unit-tested)
 js/camera/cinematicCam.js  Bow cam, battle cam, 0.35x slow-motion ball tracking
 js/ui/captainsLog.js       The Captain's Logbook screen
+js/assets/assetHooks.js    Optional: plug in your own .glb ship model and .hdr environment
 ```
 
 ### The sea
 
-- **Six Gerstner swells** (wavelengths 64 m down to 5 m) are packed once per frame by `packWaves()` from the wind direction and storm strength. The same packed numbers go to the GPU and to `heightAt()` on the CPU, so a hull floats on exactly the crest you see. Steepness is normalised so Σ Q·k·A ≤ 0.95 and crests never fold over.
-- **The vertex shader** displaces a 240 × 240 grid (2 m cells) that follows the camera, snapped to whole cells so vertices never swim. Fourteen concentric square rings carry the sea to the horizon and share the grid's edge vertices exactly. It outputs analytic normals and the surface **Jacobian**.
-- **The fragment shader** adds four octaves of gradient-noise ripples (with analytic derivatives) along the wind, then shades with Schlick **Fresnel** against the same sky function the dome uses, **Beer-Lambert absorption** from abyssal navy to turquoise reef shallows (island reefs are passed as uniforms), backlit **crest translucency**, a sharp sun glint or a broad moon path, **whitecaps** where the Jacobian compresses, **Kelvin wakes** (arms at 19.47°, transverse ripples and a bow wave) for up to ten ships, **bioluminescent** plankton stirred by hulls at night, lantern pools on the water, and horizon fog that blends into the sky.
+- **Eight layered Gerstner swells** (wavelengths 190 m down to 5 m, including two long ocean swells from a distant storm) are packed once per frame by `packWaves()` from the wind direction and storm strength. The same packed numbers go to the GPU and to `heightAt()` on the CPU, so every hull is floated on exactly the crest you see: heave, pitch and roll come from four hull points (bow, stern, port and starboard beams) every 60 Hz tick. Steepness is normalised so Σ Q·k·A ≤ 0.95 and crests never fold over. (Gerstner was chosen over FFT: it gives the CPU an exact, cheap height query for buoyancy and costs no compute passes in WebGL.)
+- **Long-range sea.** A 320 × 320 grid of 2 m cells (640 m across) follows the camera, snapped to whole cells so vertices never swim. 110 concentric square rings carry the water out to 14 km and share the grid's edge vertices exactly. Each swell fades only where the mesh grows too coarse to carry it (fewer than about three vertices per wavelength), so the long swell rolls all the way to the horizon while short chop fades with distance. The vertex shader outputs analytic normals and the surface **Jacobian**.
+- **The fragment shader** blends two scrolling, mipmapped ripple **normal maps** baked at load from tileable noise (one broad and wind-stretched, one fine and capillary; their alpha channels carry foam patterns). It then shades with Schlick **Fresnel** between deep-water absorption (`#001e36`, through Beer-Lambert to turquoise reef shallows near islands) and reflections of the physical sky, adds **subsurface scattering** through thin, backlit crests, sun **glitter** from the fine map, **whitecaps** where crests steepen (Jacobian plus crest height), **hull-contact foam** where the water meets each ship, **Kelvin wakes** (arms at 19.47°, transverse ripples and a bow wave) for up to ten ships, **bioluminescence** at night, lantern pools, and fog that matches the land and sky.
+
+### Lighting, materials and post-processing
+
+- **Physical sky.** The sky dome uses the Preetham atmospheric scattering model from three.js' `THREE.Sky` (Rayleigh and Mie scattering with turbidity), ported into the shared sky shader so the dome, the sea's reflections and the environment lighting are the same sky. It is synced to the directional sun light; storms, night and the curse blend their own palettes over it.
+- **Image-based lighting.** `PMREMGenerator` prefilters that sky into `scene.environment` every few seconds, so the ship, islands and water get matching global illumination and specular reflections as the weather turns.
+- **Soft shadows.** The sun casts PCF shadows with a widened filter radius around the ship. Three.js r187 deprecates `PCFSoftShadowMap` and would log a warning for it, so `PCFShadowMap` with `shadow.radius` gives the soft edge instead.
+- **PBR ship.** Hull, deck, gilt trim and brass are `MeshPhysicalMaterial`. Near the waterline the hull planks darken, lose roughness and gain a clearcoat film, so they read as soaked by the swell. The canvas is matte with a cloth sheen at grazing angles, and the plank texture doubles as a bump map.
+- **Post-processing.** `EffectComposer` runs RenderPass → `UnrealBloomPass` (a subtle bloom: only HDR highlights such as sun glitter, the sun disc, lanterns and muzzle flashes cross its threshold) → the lens pass (spyglass chromatic aberration, damage and curse grading, film grain, in linear light) → `OutputPass` (**ACES Filmic** tone mapping and sRGB) → `SMAAPass` anti-aliasing. If the addons can't load, the game falls back to its built-in lens pass. `?nopost` forces the fallback.
+
+### Plug in your own ship model or HDR
+
+Everything is procedural by default, so no files are needed. To use your own art, edit [`js/assets/assetHooks.js`](js/assets/assetHooks.js):
+
+- **`.glb` ship model.** Put it in `assets/` (for example `assets/my-galleon.glb`) and set `SHIP_GLB.url`. The game expects the bow toward +Z, up +Y and the waterline at y = 0; use `rotationY`, `scale` (`'fit'` sizes it to the 38 m galleon) and `waterline` to adjust. The procedural visuals hide while guns, sails' physics, hit zones and four-point buoyancy keep running underneath.
+- **`.hdr` environment.** Put an equirectangular HDR in `assets/` and set `HDRI.url`. It becomes the image-based lighting for every PBR material; set `background: true` to show it as the backdrop too. The weather sky, sea reflections and day cycle keep working.
+
+The Pages workflow copies an `assets/` folder automatically when one exists.
 - **Buoyancy** samples the surface at bow, stern and both beams every 60 Hz tick, then drives heave, pitch and roll through spring-dampers. Wind heel, turning heel, flooding list and broadside recoil are added on top. Bow slams throw spray.
 
 ### Weather
@@ -204,6 +222,7 @@ To play offline, download `https://esm.sh/three@0.187.0` (or the `three` npm pac
 
 - Needs WebGL 2. Older devices should use **Esc → Quality → Low**, which takes effect on the next load.
 - Shadows only cover the area around your ship (a ±55 m shadow camera follows you).
+- The ocean is Gerstner-based, not FFT. FFT spectra need render-to-texture compute passes, and the game needs exact CPU height queries for buoyancy, which Gerstner gives for free.
 - Ships collide with islands and each other as circles, not hull shapes.
 - No gamepad support yet.
 - The four shanties are simplified arrangements of the traditional tunes, sung by synthesised vowels, not words. The bosun's spoken callout uses the browser's Web Speech voice where one exists; otherwise the war drum and the banner carry it.

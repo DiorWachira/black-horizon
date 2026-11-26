@@ -65,7 +65,7 @@ export class PlayerBrigantine extends Vessel {
 
   setLanterns(on) {
     this.lanternsOn = on;
-    this.model.lampMat.emissiveIntensity = on ? 2.6 : 0.04;
+    this.model.lampMat.emissiveIntensity = on ? 5 : 0.04;
     this.model.winMat.emissiveIntensity = on ? 1.2 : 0.05;
     this.model.materials.hole.emissiveIntensity = on ? 0.25 : 0;
   }
@@ -144,6 +144,30 @@ export class PlayerBrigantine extends Vessel {
     this.reload = this.stats.reload;
     this.caliber = this.stats.caliber;
     this.kegs = Math.max(this.kegs, this.stats.kegs);
+  }
+
+  // ---------------------------------------------------------- Custom model
+
+  /**
+   * Show an imported model (see js/assets/assetHooks.js) in place of the
+   * procedural ship. The procedural parts stay in the scene graph, invisible,
+   * so guns, sails' physics and hit zones keep working.
+   */
+  setCustomVisual(object) {
+    this.customVisual = object;
+    this.attachCustomVisual();
+  }
+
+  attachCustomVisual() {
+    const v = this.customVisual;
+    if (!v) return;
+    const body = this.model.body;
+    for (const child of body.children) {
+      if (child === v || child.isLight) continue;
+      child.visible = false;
+    }
+    if (v.parent !== body) body.add(v);
+    v.visible = true;
   }
 
   // ---------------------------------------------------------- Grappling hooks
@@ -244,5 +268,6 @@ export class PlayerBrigantine extends Vessel {
     this.model.body.add(this.sternLight, this.deckLight);
     for (const side of ['port', 'starboard']) for (const g of model.guns[side]) { g.loaded = true; g.reloadT = 0; g.open = 1; }
     this.setLanterns(this.lanternsOn);
+    this.attachCustomVisual();
   }
 }

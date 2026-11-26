@@ -22,6 +22,12 @@ export function makeSkyUniforms() {
     uFlashColor: { value: new THREE.Color(0.75, 0.8, 1) },
     uTime: { value: 0 },
     uWind: { value: new THREE.Vector2(0, 1) },
+    // Physical atmosphere (the Preetham model THREE.Sky uses) and how much of it shows.
+    uAtmos: { value: 0.8 },
+    uTurbidity: { value: 6 },
+    uRayleigh: { value: 1.5 },
+    uMieCoef: { value: 0.004 },
+    uMieG: { value: 0.82 },
   };
 }
 
@@ -41,6 +47,44 @@ uniform float uFlash;
 uniform vec3 uFlashColor;
 uniform float uTime;
 uniform vec2 uWind;
+uniform float uAtmos;
+uniform float uTurbidity;
+uniform float uRayleigh;
+uniform float uMieCoef;
+uniform float uMieG;
+
+// ---- Physical sky: Preetham scattering, as in three.js examples/jsm/objects/Sky.js ----
+const float SKY_PI = 3.141592653589793;
+const vec3 TOTAL_RAYLEIGH = vec3(5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5);
+const vec3 MIE_CONST = vec3(1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14);
+float skySunIntensity(float zenithAngleCos) {
+  zenithAngleCos = clamp(zenithAngleCos, -1.0, 1.0);
+  return 1000.0 * max(0.0, 1.0 - exp(-((1.6110731556870734 - acos(zenithAngleCos)) / 1.5)));
+}
+vec3 atmosphere(vec3 direction) {
+  vec3 sunDir = normalize(uSunDir);
+  float sunE = skySunIntensity(sunDir.y);
+  float sunfade = 1.0 - clamp(1.0 - exp(sunDir.y), 0.0, 1.0);
+  float rayleighCoefficient = uRayleigh - (1.0 * (1.0 - sunfade));
+  vec3 betaR = TOTAL_RAYLEIGH * rayleighCoefficient;
+  vec3 betaM = 0.434 * (0.2 * uTurbidity) * 10E-18 * MIE_CONST * uMieCoef;
+  float zenithAngle = acos(max(0.0, direction.y));
+  float inv = 1.0 / (cos(zenithAngle) + 0.15 * pow(93.885 - ((zenithAngle * 180.0) / SKY_PI), -1.253));
+  float sR = 8.4E3 * inv;
+  float sM = 1.25E3 * inv;
+  vec3 Fex = exp(-(betaR * sR + betaM * sM));
+  float cosTheta = dot(direction, sunDir);
+  float rPhase = 0.05968310365946075 * (1.0 + pow(cosTheta * 0.5 + 0.5, 2.0));
+  float g2 = uMieG * uMieG;
+  float mPhase = 0.07957747154594767 * ((1.0 - g2) / pow(1.0 - 2.0 * uMieG * cosTheta + g2, 1.5));
+  vec3 betaRTheta = betaR * rPhase;
+  vec3 betaMTheta = betaM * mPhase;
+  vec3 Lin = pow(sunE * ((betaRTheta + betaMTheta) / (betaR + betaM)) * (1.0 - Fex), vec3(1.5));
+  Lin *= mix(vec3(1.0), pow(sunE * ((betaRTheta + betaMTheta) / (betaR + betaM)) * Fex, vec3(0.5)), clamp(pow(1.0 - sunDir.y, 5.0), 0.0, 1.0));
+  vec3 L0 = vec3(0.1) * Fex;
+  vec3 texColor = (Lin + L0) * 0.04 + vec3(0.0, 0.0003, 0.00075);
+  return pow(texColor, vec3(1.0 / (1.2 + (1.2 * sunfade))));
+}
 
 float skyHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float skyNoise(vec2 p) {
@@ -69,7 +113,9 @@ vec3 skyColor(vec3 d, int oct, bool withRays) {
   d = normalize(d);
   float h = max(d.y, 0.0);
   vec3 col = mix(uHorizon, uZenith, pow(h, 0.5));
-  if (d.y < 0.0) col = mix(uHorizon, uFogColor, min(1.0, -d.y * 5.0));
+  // Clear weather shows the physical atmosphere; storms, night and the curse paint over it.
+  if (uAtmos > 0.001) col = mix(col, atmosphere(vec3(d.x, max(d.y, 0.0), d.z)) * 1.15, uAtmos);
+  if (d.y < 0.0) col = mix(col, uFogColor, min(1.0, -d.y * 5.0));
   float sd = max(dot(d, uSunDir), 0.0);
   float day = 1.0 - uNight * 0.75;
   // Mie-ish forward glow around the sun / moon.
@@ -188,6 +234,9 @@ export function applyWeather(uniforms, w) {
   uniforms.uNight.value = w.night;
   uniforms.uStars.value = w.stars;
   uniforms.uCurse.value = w.curse;
+  uniforms.uAtmos.value = w.atmos ?? 0;
+  uniforms.uTurbidity.value = w.turbidity ?? 6;
+  uniforms.uRayleigh.value = w.rayleigh ?? 1.5;
 }
 
 /** Slanted rain streaks, animated entirely on the GPU around the camera. */

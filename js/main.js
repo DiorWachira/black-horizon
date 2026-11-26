@@ -25,6 +25,7 @@ import { CaptainsLog } from './ui/captainsLog.js';
 import { ShantyChoir } from './audio/seaShanties.js';
 import { CinematicCam } from './camera/cinematicCam.js';
 import { createHorizonLife } from './world/archipelago.js';
+import { loadOptionalAssets } from './assets/assetHooks.js';
 
 const params = new URLSearchParams(location.search);
 const LOWFX = params.has('lowfx');
@@ -88,7 +89,7 @@ class Game {
     this.sky = makeSkyUniforms();
     this.dome = createSkyDome(this.sky);
     this.scene.add(this.dome);
-    this.ocean = createOcean(this.sky, LOWFX ? { segments: 110, size: 440 } : this.low ? { segments: 170, size: 480 } : { segments: 240, size: 480 });
+    this.ocean = createOcean(this.sky, LOWFX ? { segments: 110, size: 440, rings: 40 } : this.low ? { segments: 200, size: 600, rings: 70 } : { segments: 320, size: 640, rings: 110 });
     this.scene.add(this.ocean.object);
     this.rain = createRain(LOWFX ? 1200 : this.low ? 2400 : 4200);
     this.scene.add(this.rain.object);
@@ -110,6 +111,10 @@ class Game {
     const sc = this.sun.shadow.camera;
     sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 10; sc.far = 520;
     this.sun.shadow.bias = -0.0006;
+    // Soft shadows: PCF with a wider filter radius. (r187 deprecates PCFSoftShadowMap,
+    // which would log a warning; PCFShadowMap with radius gives the same soft edge.)
+    this.sun.shadow.radius = 3;
+    this.sun.shadow.blurSamples = 12;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight('#9ab', '#123', 0.8);
@@ -242,7 +247,8 @@ class Game {
           vec2 ca = c * vec2(uRes.x / uRes.y, 1.0);
           float r = length(ca);
           // Chromatic aberration toward the rim of the spyglass lens.
-          float ab = uSpy * smoothstep(0.12, 0.36, r) * 0.009 + 0.0005;
+          // (Only in the spyglass: a constant offset would fringe one-pixel rigging lines.)
+          float ab = uSpy * smoothstep(0.12, 0.36, r) * 0.009;
           vec2 dir = (r > 1e-4 ? c / max(length(c), 1e-4) : vec2(0.0)) * ab;
           vec3 col;
           col.r = texture2D(tScene, uv + dir).r;
@@ -266,7 +272,7 @@ class Game {
     quad.frustumCulled = false;
     const scene = new THREE.Scene();
     scene.add(quad);
-    return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), uniforms };
+    return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), uniforms, lensFragment: mat.fragmentShader };
   }
 
   resize() {
@@ -277,6 +283,7 @@ class Game {
     const pr = this.renderer.getPixelRatio();
     this.rt.setSize(Math.floor(w * pr), Math.floor(h * pr));
     this.post.uniforms.uRes.value.set(w * pr, h * pr);
+    if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); }
   }
 
   // ------------------------------------------------------------ Input
@@ -1121,6 +1128,7 @@ class Game {
   }
 
   updateEnv(dt) {
+    if (this.envLocked) return; // an HDR environment from assetHooks.js is in charge
     this.envTimer -= dt;
     if (this.envTimer > 0 && this.envRT) return;
     this.envTimer = 2.5;
@@ -1721,14 +1729,63 @@ class Game {
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
 
+  /**
+   * Post-processing: RenderPass → UnrealBloom (sun glitter, lanterns, muzzle
+   * flashes; only HDR values above the threshold bloom) → our lens pass
+   * (spyglass aberration, hurt and curse grading, grain) in linear light →
+   * OutputPass (ACES Filmic + sRGB) → SMAA. Falls back to the built-in lens
+   * pass if the three.js addons can't be loaded.
+   */
+  async initComposer() {
+    if (LOWFX || params.has('nopost')) return false;
+    try {
+      const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, { SMAAPass }] = await Promise.all([
+        import('three/addons/postprocessing/EffectComposer.js'),
+        import('three/addons/postprocessing/RenderPass.js'),
+        import('three/addons/postprocessing/UnrealBloomPass.js'),
+        import('three/addons/postprocessing/ShaderPass.js'),
+        import('three/addons/postprocessing/OutputPass.js'),
+        import('three/addons/postprocessing/SMAAPass.js'),
+      ]);
+      const r = this.renderer;
+      const pr = r.getPixelRatio();
+      const target = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType });
+      const composer = new EffectComposer(r, target);
+      composer.setPixelRatio(pr);
+      composer.setSize(innerWidth, innerHeight);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), this.low ? 0.22 : 0.3, 0.5, 3.6);
+      composer.addPass(this.bloom);
+      const u = this.post.uniforms;
+      const lens = new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: null }, uRes: u.uRes, uSpy: u.uSpy, uHurt: u.uHurt, uCurse: u.uCurse, uTime: u.uTime, uFlash: u.uFlash },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: this.post.lensFragment.replaceAll('tScene', 'tDiffuse').replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''),
+      });
+      composer.addPass(new ShaderPass(lens));
+      composer.addPass(new OutputPass());
+      if (!this.low) composer.addPass(new SMAAPass());
+      this.composer = composer;
+      return true;
+    } catch (err) {
+      console.warn('Post-processing addons unavailable; using the built-in lens pass.', err?.message || err);
+      return false;
+    }
+  }
+
   render() {
     const r = this.renderer;
-    r.setRenderTarget(this.rt);
-    r.clear();
-    r.render(this.scene, this.camera);
-    r.setRenderTarget(null);
-    r.clear();
-    r.render(this.post.scene, this.post.camera);
+    if (this.composer) {
+      r.setRenderTarget(null);
+      this.composer.render();
+    } else {
+      r.setRenderTarget(this.rt);
+      r.clear();
+      r.render(this.scene, this.camera);
+      r.setRenderTarget(null);
+      r.clear();
+      r.render(this.post.scene, this.post.camera);
+    }
     if (this.phase !== 'title' && !$('hud').hidden && !(this.phase === 'yard')) {
       this.compass.render(r, $('compass-glass'), this.scene.environment);
     }
@@ -1775,7 +1832,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 /** Lerp an already-blended weather object toward a named state. */
 function mixToward(w, s, k) {
   const e = Math.max(0, Math.min(1, k));
-  for (const key of ['sunElev', 'sunPower', 'fogDensity', 'cloud', 'waveAmp', 'choppy', 'windSpeed', 'rain', 'lightning', 'curse', 'night', 'bio', 'stars', 'exposure', 'ambient']) {
+  for (const key of ['atmos', 'turbidity', 'rayleigh', 'sunElev', 'sunPower', 'fogDensity', 'cloud', 'waveAmp', 'choppy', 'windSpeed', 'rain', 'lightning', 'curse', 'night', 'bio', 'stars', 'exposure', 'ambient']) {
     w[key] += (s[key] - w[key]) * e;
   }
   let d = ((s.sunAz - w.sunAz + 540) % 360) - 180;
@@ -1800,6 +1857,10 @@ async function boot() {
     return;
   }
   // Warm up: compile shaders before the first frame is shown.
+  // Upgrade to the full post-processing pipeline as soon as the addons arrive.
+  game.initComposer();
+  // Your own .glb ship / .hdr environment, if configured in js/assets/assetHooks.js.
+  loadOptionalAssets(game);
   setLoading('Tarring the hull…');
   try { game.renderer.compile(game.scene, game.camera); } catch { /* compile lazily */ }
   game.tick(1 / 60);

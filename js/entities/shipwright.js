@@ -335,9 +335,32 @@ export class Sail {
 }
 
 /** A sail material that discards torn holes (chainshot) via a per-vertex tear value. */
+/**
+ * Wet waterline: within about 1.5 m of the sea the planks darken, their
+ * roughness drops and a clearcoat film appears, so the hull reads as soaked
+ * where the swell washes it. Driven by the hull's own height above the waterline.
+ */
+export function wetWaterline(mat, spec) {
+  const top = Math.min(1.8, (spec.freeboard || 3) * 0.45);
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLocalY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalY = position.y;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vLocalY;\nfloat wetness() { return 1.0 - smoothstep(0.1, ${top.toFixed(2)}, vLocalY); }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.6, wetness());')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.2, wetness());')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= wetness();');
+  };
+  mat.customProgramCacheKey = () => `wet-hull-${top.toFixed(2)}`;
+  return mat;
+}
+
 export function sailMaterial(map, { ghost = false } = {}) {
-  const m = new THREE.MeshStandardMaterial({
-    map, side: THREE.DoubleSide, roughness: 0.95, metalness: 0,
+  // Canvas: matte, with a soft cloth sheen at grazing angles.
+  const m = new THREE.MeshPhysicalMaterial({
+    map, side: THREE.DoubleSide, roughness: 0.92, metalness: 0,
+    sheen: ghost ? 0 : 0.6, sheenRoughness: 0.75, sheenColor: new THREE.Color('#fff4dc'),
     transparent: ghost, opacity: ghost ? 0.78 : 1, alphaTest: 0.35,
     emissive: ghost ? new THREE.Color('#1fbf7f') : new THREE.Color(0, 0, 0), emissiveIntensity: ghost ? 0.55 : 0,
   });
@@ -357,7 +380,7 @@ export function sailMaterial(map, { ghost = false } = {}) {
 
 export function buildFigurehead(id) {
   const g = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: '#c99a3e', metalness: 0.85, roughness: 0.35 });
+  const gold = new THREE.MeshPhysicalMaterial({ color: '#c99a3e', metalness: 0.9, roughness: 0.3, clearcoat: 0.4 });
   const iron = new THREE.MeshStandardMaterial({ color: '#4a4f52', metalness: 0.8, roughness: 0.45 });
   const bone = new THREE.MeshStandardMaterial({ color: '#e0d6c0', roughness: 0.7 });
   const dark = new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 1 });
@@ -438,14 +461,17 @@ export function buildShip(spec) {
   const body = new THREE.Group(); // pitches/rolls on the waves
   root.add(body);
   const tex = plankTexture();
-  const hullMat = new THREE.MeshStandardMaterial({
-    map: tex, bumpMap: tex, bumpScale: 1.2, color: spec.hullColor || '#6b4a2f', vertexColors: true, roughness: 0.74, metalness: 0,
+  // Oak hull, PBR: matte tarred planking above, wet and glossy where the sea washes it.
+  const hullMat = new THREE.MeshPhysicalMaterial({
+    map: tex, bumpMap: tex, bumpScale: 1.2, color: spec.hullColor || '#6b4a2f', vertexColors: true, roughness: 0.78, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: 0.12,
     side: THREE.DoubleSide, // the inside of the bulwarks is planked too
   });
+  if (!spec.ghost) wetWaterline(hullMat, spec);
   const gilt = (spec.trimMetal ?? 0) >= 0.5;
-  const trimMat = new THREE.MeshStandardMaterial({ color: spec.trimColor || '#3b2a1c', roughness: gilt ? 0.32 : 0.7, metalness: spec.trimMetal ?? 0.1 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#b48a46', roughness: 0.35, metalness: 0.9 });
-  const deckMat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.8, color: '#c4a47a', roughness: 0.86, side: THREE.DoubleSide });
+  const trimMat = new THREE.MeshPhysicalMaterial({ color: spec.trimColor || '#3b2a1c', roughness: gilt ? 0.3 : 0.7, metalness: spec.trimMetal ?? 0.1, clearcoat: gilt ? 0.4 : 0, clearcoatRoughness: 0.2 });
+  const brassMat = new THREE.MeshPhysicalMaterial({ color: '#b48a46', roughness: 0.32, metalness: 0.92, clearcoat: 0.3 });
+  const deckMat = new THREE.MeshPhysicalMaterial({ map: tex, bumpMap: tex, bumpScale: 0.8, color: '#c4a47a', roughness: 0.84, side: THREE.DoubleSide });
   const ironMat = new THREE.MeshStandardMaterial({ color: '#1c1d1f', roughness: 0.5, metalness: 0.75 });
   const woodMat = new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 0.85 });
   const ropeMat = new THREE.LineBasicMaterial({ color: '#1e1a16' });
@@ -689,7 +715,7 @@ export function buildShip(spec) {
   }
 
   // Stern windows (lit) and the stern lanterns.
-  const lampMat = new THREE.MeshStandardMaterial({ color: '#ffd59a', emissive: new THREE.Color(spec.ghost ? '#3fffb0' : '#ffaa45'), emissiveIntensity: 2.6 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#ffd59a', emissive: new THREE.Color(spec.ghost ? '#3fffb0' : '#ffaa45'), emissiveIntensity: 5 });
   const lanterns = [];
   const sternZ = shape.zAt(0) - 0.1;
   for (const lx of [-1.6, 1.6]) {

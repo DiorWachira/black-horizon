@@ -170,4 +170,21 @@ test.describe('captains, shanties, camera, craft', () => {
     // The horizon keeps its distant sails as cheap silhouettes.
     expect(await page.evaluate(() => window.__bh._game.horizon.sails.length)).toBeGreaterThan(5);
   });
+  test('rendering: composer pipeline, PBR hull and the custom-model hook', async ({ page }) => {
+    const errors = await openGame(page, { url: '/?seed=7&nolock' });
+    await start(page, 'voyage');
+    await page.waitForFunction(() => !!window.__bh._game.composer, null, { timeout: 60_000 });
+    // The CDN build minifies class names, so check the passes by identity and shape.
+    const p = await page.evaluate(() => { const g = window.__bh._game; const ps = g.composer.passes; return { n: ps.length, render: ps[0].scene === g.scene && ps[0].camera === g.camera, bloom: ps[1] === g.bloom && typeof ps[1].strength === 'number', last: ps[ps.length - 1].renderToScreen === true }; });
+    expect(p).toEqual({ n: 5, render: true, bloom: true, last: true });
+    const hull = await page.evaluate(() => { const m = window.__bh._game.player.model.hull.material; return { type: m.type, clearcoat: m.clearcoat }; });
+    expect(hull.type).toBe('MeshPhysicalMaterial');
+    // A stand-in model replaces the procedural visuals; gameplay keeps running underneath.
+    await page.evaluate(() => { const T = window.__bh.THREE; const box = new T.Mesh(new T.BoxGeometry(10, 6, 38), new T.MeshStandardMaterial()); box.name = 'customShip'; window.__bh._game.player.setCustomVisual(box); });
+    const vis = await page.evaluate(() => { const b = window.__bh._game.player.model.body; return { custom: b.getObjectByName('customShip').visible, hull: window.__bh._game.player.model.hull.visible }; });
+    expect(vis).toEqual({ custom: true, hull: false });
+    await press(page, 'KeyE'); await advance(page, 1);
+    expect((await state(page)).combat.fired).toBe(9);
+    expect(errors).toEqual([]);
+  });
 });

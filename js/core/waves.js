@@ -8,10 +8,13 @@
 //   φi   = ki (Di · x0) − ωi t + ψi,     ki = 2π / Li,  ωi = √(g ki)
 
 export const G = 9.81;
-export const WAVE_COUNT = 6;
+export const WAVE_COUNT = 8;
 
 /** Base swell set, relative to the wind: wavelength (m), amplitude (m) at storm 0, direction offset (rad). */
 export const BASE_WAVES = [
+  // Long ocean swell from a distant storm: what keeps the far sea moving.
+  { L: 190, A: 0.2, off: -0.35, psi: 2.4 },
+  { L: 120, A: 0.16, off: 0.5, psi: 0.7 },
   { L: 64, A: 0.62, off: 0.0, psi: 0.0 },
   { L: 37, A: 0.36, off: 0.38, psi: 1.7 },
   { L: 23, A: 0.22, off: -0.52, psi: 3.1 },

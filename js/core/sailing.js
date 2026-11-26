@@ -18,7 +18,7 @@ export function trueWindAngle(heading, windAngle) {
   return Math.abs(wrapAngle(heading - (windAngle + Math.PI)));
 }
 
-/** Signed TWA: positive when the wind comes over the starboard bow. */
+/** Signed TWA: negative when the wind comes over the starboard side, positive over port. */
 export function signedWindAngle(heading, windAngle) {
   return wrapAngle((windAngle + Math.PI) - heading);
 }

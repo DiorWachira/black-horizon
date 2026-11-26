@@ -3,23 +3,23 @@ import { pick, range } from './rng.js';
 
 export const SHIP_CLASSES = {
   sloop: {
-    name: 'Smuggler sloop', faction: 'smuggler', hull: 70, sails: 60, crew: 28, speed: 14.5, guns: 4,
+    name: 'Smuggler sloop', faction: 'smuggler', hull: 70, sails: 60, crew: 28, speed: 11.5, guns: 4,
     length: 17, prefRange: 90, maxRange: 160, courage: 0.35, reload: 4.6, loot: 'Rum & contraband',
   },
   merchant: {
-    name: 'Merchant galleon', faction: 'merchant', hull: 150, sails: 110, crew: 45, speed: 9.5, guns: 5,
+    name: 'Merchant galleon', faction: 'merchant', hull: 150, sails: 110, crew: 45, speed: 7.8, guns: 5,
     length: 30, prefRange: 120, maxRange: 170, courage: 0.25, reload: 5.5, loot: 'Spice, silk & silver',
   },
   frigate: {
-    name: 'Royal Navy frigate', faction: 'navy', hull: 190, sails: 120, crew: 70, speed: 12.5, guns: 9,
+    name: 'Royal Navy frigate', faction: 'navy', hull: 190, sails: 120, crew: 70, speed: 10, guns: 9,
     length: 34, prefRange: 120, maxRange: 210, courage: 0.85, reload: 4.2, loot: 'Admiralty payroll',
   },
   raider: {
-    name: 'Cursed raider', faction: 'cursed', hull: 80, sails: 60, crew: 30, speed: 13.5, guns: 4,
+    name: 'Cursed raider', faction: 'cursed', hull: 80, sails: 60, crew: 30, speed: 10.8, guns: 4,
     length: 18, prefRange: 80, maxRange: 160, courage: 1, reload: 4.4, loot: 'Drowned coin',
   },
   ghost: {
-    name: 'Cursed ghost galleon', faction: 'cursed', hull: 300, sails: 160, crew: 110, speed: 11.5, guns: 9,
+    name: 'Cursed ghost galleon', faction: 'cursed', hull: 300, sails: 160, crew: 110, speed: 9.4, guns: 9,
     length: 38, prefRange: 110, maxRange: 220, courage: 1, reload: 3.8, loot: 'Cursed doubloons',
   },
 };

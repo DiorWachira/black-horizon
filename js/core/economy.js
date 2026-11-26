@@ -84,7 +84,7 @@ export function shipStats(up) {
     armor: [0, 0.06, 0.12, 0.18, 0.25][h],
     reload: [4.0, 3.5, 3.0, 2.6, 2.2][c],
     caliber: [1, 1.15, 1.3, 1.5, 1.75][c],
-    maxSpeed: [13, 14.4, 15.8, 17.2, 18.6][r],
+    maxSpeed: [10.5, 11.5, 12.5, 13.5, 14.5][r],
     turnMult: [1, 1.06, 1.12, 1.2, 1.28][r],
     swivels: s >= 1,
     mortar: s >= 2,

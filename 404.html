@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lost at sea · Curse of the Black Horizon</title>
+  <meta name="theme-color" content="#0c1316">
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 16px; padding: 32px; text-align: center;
+      background: radial-gradient(ellipse at 50% 120%, #142024, #070c0e 60%); color: #c3d2db;
+      font-family: "Gill Sans Nova", "Gill Sans", "Gill Sans MT", Corbel, sans-serif; }
+    h1 { margin: 0; font: 400 clamp(2.4rem, 7vw, 4rem)/1 "Big Caslon", "Baskerville Old Face", Baskerville, Georgia, serif; color: #ebe4d3; }
+    p { margin: 0 auto; max-width: 44ch; }
+    .needle { width: 120px; height: 120px; margin: 0 auto 8px; border-radius: 50%; border: 6px solid #a38450; position: relative; }
+    .needle::before { content: ""; position: absolute; left: 50%; top: 12px; width: 10px; height: 46px; margin-left: -5px; background: #3fe0a0; clip-path: polygon(50% 0, 100% 100%, 0 100%); transform-origin: 50% 100%; animation: spin 3s cubic-bezier(.65,0,.35,1) infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .needle::before { animation: none; transform: rotate(40deg); } }
+    a { display: inline-block; margin-top: 8px; padding: 12px 24px; background: #f2a33a; color: #1a0f03; border-radius: 3px; text-decoration: none; }
+    a:focus-visible { outline: 2px solid #f2a33a; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <div class="needle" aria-hidden="true"></div>
+  <h1>Lost at sea</h1>
+  <p>Even the cursed compass can't find this page. The chart you followed must be torn.</p>
+  <p><a href="./">Sail back to Port Tortuga</a></p>
+</body>
+</html>

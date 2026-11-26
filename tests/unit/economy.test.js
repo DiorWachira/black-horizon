@@ -33,7 +33,7 @@ test('sanitizeSave repairs garbage', () => {
   assert.equal(s.upgrades.hull, 4);
   assert.equal(s.upgrades.cannons, 0);
   assert.equal(s.upgrades.rigging, 0);
-  assert.equal(s.look.stain, 'sable');
+  assert.equal(s.look.stain, 'oak');
   assert.equal(s.look.sail, 'blood');
   assert.equal(s.settings.volume, 1);
   assert.deepEqual(sanitizeSave(null), defaultSave());

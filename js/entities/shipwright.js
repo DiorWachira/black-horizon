@@ -216,8 +216,11 @@ export function buildHullGeometry(spec, nu = 30, nv = 9) {
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
-    if (y < 0.35) col.push(0.16, 0.12, 0.1);
-    else if (Math.abs(y - (spec.freeboard - 1.55)) < 0.18) col.push(0.35, 0.3, 0.27);
+    // Tarred bottom and boot-top, dark wales, and (on galleons) a painted frieze below the rail.
+    if (y < -0.2) col.push(0.13, 0.1, 0.08);
+    else if (y < 0.45) col.push(0.22, 0.17, 0.13);
+    else if (Math.abs(y - (spec.freeboard - 1.55)) < 0.2) col.push(0.38, 0.32, 0.28);
+    else if (spec.frieze && y > spec.freeboard - 0.95 && y < spec.freeboard - 0.35) col.push(spec.frieze[0], spec.frieze[1], spec.frieze[2]);
     else col.push(1, 1, 1);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -236,7 +239,8 @@ function buildDeckGeometry(sh, nu = 30, inset = 0.35, drop = 1.0) {
   }
   for (let i = 0; i < nu; i++) {
     const a = i * 2;
-    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    // Counter-clockwise from above so the deck faces up (it was culled before: a hollow ship).
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -259,9 +263,10 @@ export class Sail {
     this.width = width; this.height = height;
     const pin = kind === 'square' ? (i, j) => j === 0
       : kind === 'gaff' ? (i, j) => j === 0 || i === 0
+        : kind === 'lateen' ? (i, j) => i === 0 || j === 0
         : (i, j) => i === 0;
     this.cloth = new Cloth(cols, rows, width, height, pin);
-    if (kind === 'jib') this.cloth.makeTriangle();
+    if (kind === 'jib' || kind === 'lateen') this.cloth.makeTriangle();
     this.useCloth = cloth;
     const n = cols * rows;
     const geo = new THREE.BufferGeometry();
@@ -434,12 +439,13 @@ export function buildShip(spec) {
   root.add(body);
   const tex = plankTexture();
   const hullMat = new THREE.MeshStandardMaterial({
-    map: tex, color: spec.hullColor || '#6b4a2f', vertexColors: true, roughness: 0.82, metalness: 0,
+    map: tex, bumpMap: tex, bumpScale: 1.2, color: spec.hullColor || '#6b4a2f', vertexColors: true, roughness: 0.74, metalness: 0,
+    side: THREE.DoubleSide, // the inside of the bulwarks is planked too
   });
   const gilt = (spec.trimMetal ?? 0) >= 0.5;
   const trimMat = new THREE.MeshStandardMaterial({ color: spec.trimColor || '#3b2a1c', roughness: gilt ? 0.32 : 0.7, metalness: spec.trimMetal ?? 0.1 });
   const brassMat = new THREE.MeshStandardMaterial({ color: '#b48a46', roughness: 0.35, metalness: 0.9 });
-  const deckMat = new THREE.MeshStandardMaterial({ map: tex, color: '#a58a66', roughness: 0.9 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.8, color: '#c4a47a', roughness: 0.86, side: THREE.DoubleSide });
   const ironMat = new THREE.MeshStandardMaterial({ color: '#1c1d1f', roughness: 0.5, metalness: 0.75 });
   const woodMat = new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 0.85 });
   const ropeMat = new THREE.LineBasicMaterial({ color: '#1e1a16' });
@@ -575,7 +581,7 @@ export function buildShip(spec) {
     mast.add(boomGroup);
     for (const sd of m.sails) {
       const mat = first && sd.emblem !== false ? sailMatMain : sailMatPlain;
-      first = false;
+      if (sd.emblem !== false) first = false;
       const sail = new Sail({ kind: sd.kind, width: sd.width, height: sd.height, material: mat, cloth: spec.cloth !== false });
       if (sd.kind === 'square') {
         const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, sd.width * 1.08, 6), woodMat);
@@ -594,6 +600,18 @@ export function buildShip(spec) {
         sail.mesh.rotation.y = Math.PI / 2;
         sail.mesh.position.set(0, sd.y, -sd.width / 2);
         boomGroup.add(gaff, boom, sail.mesh);
+      } else if (sd.kind === 'lateen') {
+        // A long yard slung across the mizzen, high aft and low forward, with a triangular sail.
+        const tilt = new THREE.Group();
+        tilt.position.set(0, sd.y, 0);
+        tilt.rotation.x = -0.95;
+        const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, sd.height * 1.15, 6), woodMat);
+        yard.position.set(0, -sd.height * 0.35, 0);
+        tilt.add(yard);
+        sail.mesh.rotation.y = Math.PI / 2;
+        sail.mesh.position.set(0, sd.height * 0.2, -sd.width / 2 + 0.2);
+        tilt.add(sail.mesh);
+        boomGroup.add(tilt);
       }
       sails.push({ sail, def: sd, mast: m });
     }
@@ -641,7 +659,25 @@ export function buildShip(spec) {
       body.add(swing);
       sails.push({ sail: jib, def: { kind: 'jib' }, mast: null, holder: swing });
     }
+    // Spritsail: a square sail on a yard slung under the bowsprit.
+    if (spec.spritsail) {
+      const sp = spec.spritsail;
+      const d = spec.bowsprit * 0.62;
+      const holder = new THREE.Group();
+      holder.position.set(0, by + Math.sin(0.28) * d - 0.3, bz + Math.cos(0.28) * d - 0.5);
+      const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, sp.width * 1.08, 6), woodMat);
+      yard.rotation.z = Math.PI / 2;
+      holder.add(yard);
+      const sail = new Sail({ kind: 'square', width: sp.width, height: sp.height, material: sailMatPlain, cloth: spec.cloth !== false, cols: 7, rows: 5 });
+      sail.mesh.position.set(0, 0, 0.1);
+      holder.add(sail.mesh);
+      body.add(holder);
+      sails.push({ sail, def: { kind: 'square', ...sp }, mast: null });
+    }
   }
+
+  // Galleon works: a two-tier stern castle with window rows and a lower tier of gunports.
+  if (spec.castle && !spec.ghost) addCastleWorks(detail, shape, spec, { trimMat, woodMat, ironMat, lidMat });
 
   // Figurehead.
   let figure = null;
@@ -663,11 +699,35 @@ export function buildShip(spec) {
     lanterns.push(l);
   }
   const winMat = new THREE.MeshStandardMaterial({ color: '#2a1a0d', emissive: new THREE.Color(spec.ghost ? '#2fe09a' : '#ff9a40'), emissiveIntensity: 1.2 });
-  for (let i = -2; i <= 2; i++) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.8), winMat);
-    w.position.set(i * 1.1, shape.sheer(0) - 1.6, sternZ - 0.02);
-    w.rotation.y = Math.PI;
-    body.add(w);
+  const winRows = spec.castle ? [1.6, 3.4] : [1.6];
+  for (const drop of winRows) {
+    for (let i = -2; i <= 2; i++) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.85), winMat);
+      w.position.set(i * 1.1, shape.sheer(0) - drop, sternZ - 0.02);
+      w.rotation.y = Math.PI;
+      body.add(w);
+    }
+  }
+  if (spec.castle && !spec.ghost) {
+    // The great poop lantern over the taffrail.
+    const big = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 1.1, 8), lampMat);
+    big.position.set(0, shape.sheer(0) + 1.1, sternZ + 0.1);
+    body.add(big);
+    lanterns.push(big);
+    // Side windows along both tiers of the castle.
+    for (const side of [-1, 1]) {
+      for (const drop of [1.3, 2.9]) {
+        for (let k = 0; k < 4; k++) {
+          const u = 0.04 + k * 0.045;
+          const y = shape.sheer(u) - drop;
+          if (y < shape.sheer(0.3) - 0.8 + (drop > 2 ? -1.6 : 0)) continue;
+          const w = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.7), winMat);
+          w.position.set(side * (hullX(shape, u, y) + 0.04), y, shape.zAt(u));
+          w.rotation.y = side * Math.PI / 2;
+          body.add(w);
+        }
+      }
+    }
   }
   const deckLamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), lampMat);
   deckLamp.position.set(0, deckY(shape.L * 0.3) + 2.4, shape.L * 0.3);
@@ -676,7 +736,7 @@ export function buildShip(spec) {
 
   // Flag at the main masthead.
   let flag = null;
-  const mainMast = masts[masts.length - 1];
+  const mainMast = masts[spec.mainIndex ?? masts.length - 1];
   if (mainMast) {
     const fg = new THREE.PlaneGeometry(2.6, 1.6, 8, 4);
     fg.translate(-1.3, 0, 0);
@@ -785,6 +845,58 @@ function addWales(group, shape, spec, mat) {
       }
       const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, drop < 2 ? 0.1 : 0.07, 5), mat);
       group.add(m);
+    }
+  }
+}
+
+/**
+ * Galleon works: a lower tier of gunports with run-out guns between the wales,
+ * gilt pilasters between the stern-castle windows, and castle mouldings.
+ */
+function addCastleWorks(group, shape, spec, m) {
+  const portGeo = new THREE.PlaneGeometry(0.52, 0.46);
+  const lidGeo = new THREE.BoxGeometry(0.06, 0.46, 0.56);
+  lidGeo.translate(0, 0.23, 0);
+  const barrelGeo = new THREE.CylinderGeometry(0.12, 0.15, 1.2, 8);
+  barrelGeo.rotateZ(Math.PI / 2);
+  const holeMat = new THREE.MeshStandardMaterial({ color: '#0d0805', roughness: 1 });
+  const n = spec.lowerGuns || 8;
+  for (let i = 0; i < n; i++) {
+    const u = 0.27 + (0.5 * (i + 0.5)) / n;
+    const y = shape.sheer(u) - 1.72;
+    for (const side of [-1, 1]) {
+      const x = side * (hullX(shape, u, y) + 0.03);
+      const hole = new THREE.Mesh(portGeo, holeMat);
+      hole.position.set(x, y, shape.zAt(u));
+      hole.rotation.y = side * Math.PI / 2;
+      const lid = new THREE.Mesh(lidGeo, m.lidMat);
+      lid.position.set(x + side * 0.05, y + 0.23, shape.zAt(u));
+      lid.rotation.z = side * 1.25;
+      const barrel = new THREE.Mesh(barrelGeo, m.ironMat);
+      barrel.position.set(x + side * 0.35, y, shape.zAt(u));
+      group.add(hole, lid, barrel);
+    }
+  }
+  // Pilasters on the stern castle sides.
+  for (const side of [-1, 1]) {
+    for (let k = 0; k <= 4; k++) {
+      const u = 0.018 + k * 0.045;
+      const top = shape.sheer(u) - 0.5, bot = shape.sheer(u) - 3.6;
+      const h = top - bot;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, h, 0.14), m.trimMat);
+      const y = (top + bot) / 2;
+      p.position.set(side * (hullX(shape, u, y) + 0.07), y, shape.zAt(u));
+      group.add(p);
+    }
+    // Castle and forecastle mouldings.
+    for (const [u0, u1, drop] of [[0.0, 0.26, 0.55], [0.0, 0.24, 2.25], [0.84, 0.98, 0.55]]) {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const u = u0 + (i / 10) * (u1 - u0);
+        const y = shape.sheer(u) - drop;
+        pts.push(new THREE.Vector3(side * (hullX(shape, u, y) + 0.07), y, shape.zAt(u)));
+      }
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.07, 4), m.trimMat));
     }
   }
 }
@@ -1183,22 +1295,34 @@ export function flutter(mesh, t, windLocalAngle, strength) {
 }
 
 /** Brigantine rig used by the player. */
+/**
+ * The player's ship: a three-masted, galleon-built man-of-war. Square courses,
+ * topsails and topgallants on the fore and main, a lateen mizzen, a spritsail
+ * under the bowsprit, a two-tier stern castle and two tiers of guns.
+ * (Exported under its old name so saves and callers stay valid.)
+ */
 export function brigantineSpec(look) {
   return {
-    length: 32, beam: 8.8, freeboard: 3.6, draft: 2.8, sternRise: 2.7, bowRise: 1.3, transom: 0.8,
-    guns: 9, bowsprit: 13, cloth: true, figurehead: look.figurehead, figureScale: 1.3, crew: 10,
-    hullColor: look.hullColor, trimColor: look.trimColor, trimMetal: look.trimMetal,
+    length: 38, beam: 10.4, freeboard: 3.6, draft: 3.2, sternRise: 5.2, bowRise: 2.0, transom: 0.82,
+    guns: 9, lowerGuns: 8, bowsprit: 15, cloth: true, castle: true, mainIndex: 1,
+    figurehead: look.figurehead, figureScale: 1.5, crew: 10,
+    hullColor: look.hullColor, trimColor: look.trimColor, trimMetal: look.trimMetal, frieze: look.frieze,
     sailColor: look.sailColor, sailTrim: look.sailTrim, emblem: look.emblem, flagColor: look.flagColor, flagEmblem: look.emblem,
+    spritsail: { width: 9, height: 4 },
     masts: [
-      { z: 7.5, height: 27, sails: [
-        { kind: 'square', width: 12.5, height: 6.2, y: 9.6 },
-        { kind: 'square', width: 10.4, height: 5.4, y: 15.7, emblem: false },
-        { kind: 'square', width: 7.6, height: 3.8, y: 21.2, emblem: false },
+      { z: 11.5, height: 30, sails: [
+        { kind: 'square', width: 13, height: 6.6, y: 10.5, emblem: false },
+        { kind: 'square', width: 11, height: 6, y: 17.4, emblem: false },
+        { kind: 'square', width: 8, height: 4, y: 23.6, emblem: false },
       ] },
-      { z: -4.5, height: 29, sails: [
-        { kind: 'gaff', width: 10.5, height: 11, y: 15.8 },
-        { kind: 'square', width: 9.6, height: 5, y: 21.6, emblem: false },
-        { kind: 'square', width: 7, height: 3.4, y: 26, emblem: false },
+      { z: 0, height: 35, sails: [
+        { kind: 'square', width: 15, height: 7.4, y: 12 },
+        { kind: 'square', width: 12.5, height: 6.6, y: 19.8, emblem: false },
+        { kind: 'square', width: 9, height: 4.4, y: 26.8, emblem: false },
+      ] },
+      { z: -11.5, height: 22, sails: [
+        { kind: 'gaff', width: 9.5, height: 10, y: 13.5 },
+        { kind: 'square', width: 6.5, height: 3.6, y: 18.5, emblem: false },
       ] },
     ],
   };

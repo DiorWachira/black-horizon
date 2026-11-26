@@ -1701,10 +1701,10 @@ class Game {
     if (this.keys.has('ArrowRight')) { this.camYaw -= dt * 1.6; this.mouse.lastMove = this.real; }
     if (this.keys.has('ArrowUp')) this.camPitch = Math.max(-0.12, this.camPitch - dt * 0.5);
     if (this.keys.has('ArrowDown')) this.camPitch = Math.min(0.75, this.camPitch + dt * 0.5);
-    const dist = 48 - spy * 40;
+    const dist = 62 - spy * 54;
     const yaw = this.camYaw;
     const pitch = this.camPitch;
-    const target = _tmp2.set(p.x, p.y + 7 + spy * 3, p.z);
+    const target = _tmp2.set(p.x, p.y + 9 + spy * 3, p.z);
     _tmp.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist + 4, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
     const sea = this.waterAt(_tmp.x, _tmp.z);
     _tmp.y = Math.max(_tmp.y, sea + 2.5);

@@ -181,14 +181,16 @@ export class Vessel {
     // Apparent wind in the ship frame (x port, z forward).
     const h = this.sail.heading;
     const ws = world.windSpeed;
-    const awx = Math.sin(world.windAngle) * ws - (this.velX ?? 0);
-    const awz = Math.cos(world.windAngle) * ws - (this.velZ ?? 0);
+    // Game ships sail faster than the wind, so the canvas reads the true wind plus a
+    // share of the ship's own motion; sails stay full instead of being taken aback.
+    const awx = Math.sin(world.windAngle) * Math.max(ws, 9) - (this.velX ?? 0) * 0.25;
+    const awz = Math.cos(world.windAngle) * Math.max(ws, 9) - (this.velZ ?? 0) * 0.25;
     const c = Math.cos(-h), s = Math.sin(-h);
     const lx = awx * c + awz * s;
     const lz = -awx * s + awz * c;
     const rel = Math.atan2(lx, lz);
     const awSpeed = Math.hypot(lx, lz);
-    const brace = Math.max(-0.75, Math.min(0.75, rel));
+    const brace = Math.max(-0.55, Math.min(0.55, rel * 0.7));
     const boomMag = 0.18 + 1.0 * (1 - Math.abs(rel) / Math.PI);
     const boom = -Math.sign(lx || 1) * boomMag;
     const trim = this.alive ? this.sail.trim : 0;

@@ -14,7 +14,8 @@ export function resolveLook(look) {
   return {
     hullColor: stain.color,
     trimColor: stain.trim,
-    trimMetal: stain.id === 'teak' || stain.id === 'sable' ? 0.85 : 0.1,
+    trimMetal: ['teak', 'sable', 'oak'].includes(stain.id) ? 0.85 : 0.1,
+    frieze: stain.frieze || null,
     sailColor: cosmetic('sail', look.sail).color,
     sailTrim: cosmetic('sail', look.sail).trim || (stain.id === 'sable' || stain.id === 'teak' ? null : null),
     emblem: cosmetic('emblem', look.emblem).id,
@@ -33,7 +34,7 @@ export class PlayerBrigantine extends Vessel {
     super(model, {
       kind: 'brigantine', name: 'The Black Horizon', faction: 'pirate',
       hullMax: stats.hullMax, crewMax: stats.crewMax, maxSpeed: stats.maxSpeed, turnMult: stats.turnMult,
-      armor: stats.armor, reload: stats.reload, caliber: stats.caliber, trim: 0.5, turnRate: 0.46,
+      armor: stats.armor, reload: stats.reload, caliber: stats.caliber, trim: 0.5, turnRate: 0.52,
     });
     this.scene = scene;
     this.stats = stats;

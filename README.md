@@ -2,9 +2,9 @@
 
 A complete 3D naval action-adventure that runs in the browser with **no build step and no asset files**. Every hull, sail, island, wave, cloud, particle and sound is generated in code with Three.js r187 and the Web Audio API.
 
-Sail an 18-gun brigantine through a cursed Caribbean. Fight with rolling broadsides and four kinds of shot, slip past Royal Navy searchlights with your lanterns doused, raise sunken relics, face ghost galleons that rise out of emerald fog, and fight off the Kraken.
+Sail a three-masted, galleon-built man-of-war (two tiers of guns, 18 on the weather deck) through a cursed Caribbean. Fight with rolling broadsides and four kinds of shot, slip past Royal Navy searchlights with your lanterns doused, raise sunken relics, face ghost galleons that rise out of emerald fog, and fight off the Kraken.
 
-![The brigantine under sable canvas](docs/screenshots/ship.png)
+![The galleon at sunset under full canvas](docs/screenshots/ship.png)
 
 | | |
 |---|---|
@@ -131,7 +131,11 @@ js/ui/captainsLog.js       The Captain's Logbook screen
 
 ### Close-up craft
 
-The brigantine now has a raised quarterdeck and forecastle with turned balustrades and steps, gilded wales, a stern gallery with gilt frames, a carved crest and quarter galleries, guns run out on carriages through ports in the bulwark, ratlines climbing every mast to the tops and crosstrees, fore-and-aft stays and backstays, a bowsprit with its jib (a true triangular cloth), a spoked helm wheel and a hinged rudder that both turn with **A/D**, masthead pennants on every mast and a stern ensign carrying your crest, brass deck lanterns, hatch gratings, a capstan, casks and the ship's boat. Ten low-poly crew stand at the helm, the guns, on the ratlines, in the fore top and at the bow; they counter-lean against the roll, bend their knees in a seaway, and gun crews jump back with the recoil. Boarding (**F**) throws four iron grapnels that arc across and pull taut ropes between the hulls.
+Your ship is a three-masted galleon: courses, topsails and topgallants on the fore and main, a spanker and topsail on the mizzen, a spritsail under a 15 m bowsprit, a two-tier stern castle with two rows of lit windows down each side and across the stern, a great poop lantern, a painted frieze, plank relief, and a second tier of run-out guns between the wales. The deck is solid oak (an earlier build drew it facing downward, so it was culled and the ship looked hollow), and the hull is planked inside the bulwarks too. It also has a raised quarterdeck and forecastle with turned balustrades and steps, gilded wales, a stern gallery with gilt frames, a carved crest and quarter galleries, guns run out on carriages through ports in the bulwark, ratlines climbing every mast to the tops and crosstrees, fore-and-aft stays and backstays, a bowsprit with its jib (a true triangular cloth), a spoked helm wheel and a hinged rudder that both turn with **A/D**, masthead pennants on every mast and a stern ensign carrying your crest, brass deck lanterns, hatch gratings, a capstan, casks and the ship's boat. Ten low-poly crew stand at the helm, the guns, on the ratlines, in the fore top and at the bow; they counter-lean against the roll, bend their knees in a seaway, and gun crews jump back with the recoil. Boarding (**F**) throws four iron grapnels that arc across and pull taut ropes between the hulls.
+
+### Speed
+
+Every ship sails about twice as fast as the first release: your galleon makes 32–40 knots on a broad reach at full billow (17–23 m/s top speed across the rigging refits), gathers way in a few seconds, and answers the helm sooner. Enemy classes were raised in proportion (sloops and raiders are still quicker than you; merchants are slower). The sails read the true wind plus a share of your own motion, so the canvas stays full instead of being taken aback when you outrun the breeze.
 
 ### Distance and the horizon
 

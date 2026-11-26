@@ -149,7 +149,9 @@ void main() {
   // Detail ripples fade out with distance so the horizon doesn't sparkle.
   float detailFade = (1.0 - smoothstep(60.0, 900.0, dist)) * uDetail;
   vec2 slope = rippleSlope(vWorld.xz, uTime) * (0.32 + uStorm * 0.55) * detailFade;
-  vec3 n = normalize(vNormal + vec3(-slope.x, 0.0, -slope.y));
+  // Far out the swell normals would alias on the coarse rings into streaks: ease them flat.
+  vec3 geoN = normalize(mix(vNormal, vec3(0.0, 1.0, 0.0), smoothstep(220.0, 950.0, dist) * 0.8));
+  vec3 n = normalize(geoN + vec3(-slope.x, 0.0, -slope.y));
 
   // Reef shallows near islands: depth estimate for Beer-Lambert absorption.
   float shallow = 0.0;
@@ -334,8 +336,8 @@ export function createOcean(sky, { segments = 240, size = 480 } = {}) {
     uTimeW: { value: 0 },
     uVortex: { value: new THREE.Vector4(0, 0, 260, 0) },
     uVortexStr: { value: 0 },
-    uFadeNear: { value: 200 },
-    uFadeFar: { value: 900 },
+    uFadeNear: { value: 170 },
+    uFadeFar: { value: 560 },
     uDeep: { value: new THREE.Color() },
     uShallow: { value: new THREE.Color() },
     uIslands: { value: Array.from({ length: MAX_ISLANDS }, () => new THREE.Vector4()) },
@@ -361,7 +363,7 @@ export function createOcean(sky, { segments = 240, size = 480 } = {}) {
   const cell = size / segments;
   const inner = new THREE.PlaneGeometry(size, size, segments, segments);
   inner.rotateX(-Math.PI / 2);
-  const skirt = buildSkirt(size / 2, segments, 14, 9000);
+  const skirt = buildSkirt(size / 2, segments, 48, 9000);
   const group = new THREE.Group();
   group.name = 'ocean';
   const a = new THREE.Mesh(inner, material);

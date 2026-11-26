@@ -99,10 +99,10 @@ export function stepSailing(state, env, dt) {
     trim: state.trim, maxSpeed: env.maxSpeed, sailHealth: env.sailHealth, listing: env.listing,
   });
   // Momentum: heavy oak hull accelerates slowly, coasts a long way.
-  const accel = tgt > state.speed ? 0.32 : 0.22;
+  const accel = tgt > state.speed ? 0.55 : 0.3;
   state.speed += (tgt - state.speed) * (1 - Math.exp(-accel * dt));
   // Steerage way: a ship needs water flowing past the rudder to turn.
-  const steer = 0.18 + 0.82 * Math.min(1, Math.abs(state.speed) / 6);
+  const steer = 0.18 + 0.82 * Math.min(1, Math.abs(state.speed) / 8);
   const rate = (env.turnRate ?? 0.42) * trimTurnFactor(state.trim) * steer * (env.turnMult ?? 1);
   state.heading = wrapAngle(state.heading - state.rudder * rate * dt * Math.sign(state.speed || 1));
   return state;

@@ -31,7 +31,7 @@ export const COSMETICS = {
     name: 'Hull stain',
     options: [
       { id: 'sable', name: 'Sable & gilt', color: '#2e2925', trim: '#b8964f' },
-      { id: 'oak', name: 'Weathered oak', color: '#6b4a2f', trim: '#3b2a1c' },
+      { id: 'oak', name: 'Weathered oak', color: '#8a5f3a', trim: '#b8934e', frieze: [1.15, 0.42, 0.3] },
       { id: 'ebony', name: 'Charred ebony', color: '#211a17', trim: '#0e0b0a' },
       { id: 'crimson', name: 'Royal crimson', color: '#6e1f1c', trim: '#2a1310' },
       { id: 'teak', name: 'Gilded teak', color: '#8a5a2b', trim: '#c79a45' },
@@ -41,7 +41,7 @@ export const COSMETICS = {
     name: 'Sail cloth',
     options: [
       { id: 'sable', name: 'Sable, gilt-edged', color: '#3a3532', trim: '#c9a35a' },
-      { id: 'bone', name: 'Bone canvas', color: '#e6dcc5' },
+      { id: 'bone', name: 'Bone canvas', color: '#efe4c8' },
       { id: 'tar', name: 'Tarred black', color: '#2b2826' },
       { id: 'blood', name: 'Blood red', color: '#8c2a22' },
       { id: 'ash', name: 'Ash grey', color: '#8f918b' },
@@ -86,7 +86,7 @@ export function shipStats(up) {
     armor: [0, 0.06, 0.12, 0.18, 0.25][h],
     reload: [4.0, 3.5, 3.0, 2.6, 2.2][c],
     caliber: [1, 1.15, 1.3, 1.5, 1.75][c],
-    maxSpeed: [10.5, 11.5, 12.5, 13.5, 14.5][r],
+    maxSpeed: [17, 18.5, 20, 21.5, 23][r],
     turnMult: [1, 1.06, 1.12, 1.2, 1.28][r],
     swivels: s >= 1,
     mortar: s >= 2,
@@ -125,7 +125,7 @@ export function defaultSave() {
     bestGauntlet: 0,
     bossesBeaten: 0,
     upgrades: { hull: 0, cannons: 0, rigging: 0, specials: 0 },
-    look: { stain: 'sable', sail: 'sable', emblem: 'skull', figurehead: 'serpent', flag: 'black' },
+    look: { stain: 'oak', sail: 'bone', emblem: 'skull', figurehead: 'serpent', flag: 'black' },
     settings: { volume: 0.8, music: 0.6, quality: 'high', shanties: true },
     stats: { plundered: 0, sunk: 0, boarded: 0, playtime: 0 },
   };

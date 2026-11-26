@@ -1,5 +1,7 @@
 # Curse of the Black Horizon
 
+**Play it now: <https://diorwachira.github.io/black-horizon/>** (WebGL 2 browser, keyboard and mouse; touch controls on phones)
+
 A complete 3D naval action-adventure that runs in the browser with **no build step and no asset files**. Every hull, sail, island, wave, cloud, particle and sound is generated in code with Three.js r187 and the Web Audio API.
 
 Sail a three-masted, galleon-built man-of-war (two tiers of guns, 18 on the weather deck) through a cursed Caribbean. Fight with rolling broadsides and four kinds of shot, slip past Royal Navy searchlights with your lanterns doused, raise sunken relics, face ghost galleons that rise out of emerald fog, and fight off the Kraken.

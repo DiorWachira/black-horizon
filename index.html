@@ -80,7 +80,7 @@
       <div><dt>Ghost captains laid to rest</dt><dd id="log-bosses">0</dd></div>
       <div><dt>Best gauntlet</dt><dd id="log-gauntlet">—</dd></div>
     </dl>
-    <p class="title__keys muted">W/S sails · A/D helm · Q/E broadsides · C camera · M shanties · Right-click spyglass · <kbd>?</kbd> help</p>
+    <p class="title__keys muted">W/S sails · A/D helm · Q/E broadsides · C camera · G chart · H hide HUD · M music · Right-click spyglass · <kbd>?</kbd> help</p>
   </section>
 
   <!-- ===================== HUD ===================== -->
@@ -96,7 +96,9 @@
         <p class="purse" title="Gold"><span class="purse__coin" aria-hidden="true"></span><span class="sr-only">Gold </span><span id="hud-gold" class="num">0</span></p>
         <p class="purse purse--relic" title="Cursed relics"><span class="purse__relic" aria-hidden="true"></span><span class="sr-only">Relics </span><span id="hud-relics" class="num">0</span></p>
         <button class="captain-chip captain-chip--hud" id="hud-captain" type="button" aria-label="Captain's logbook"><span class="captain-chip__name" id="hud-captain-name"></span><span class="captain-chip__rank" id="hud-rank"></span></button>
+        <button class="key-btn" id="btn-chart" type="button" aria-label="Sea chart and waypoints (G)" aria-keyshortcuts="G" title="Sea chart (G)">G</button>
         <button class="key-btn" id="btn-cam" type="button" aria-label="Camera mode (C)" aria-keyshortcuts="C" title="Camera (C)">C</button>
+        <button class="key-btn key-btn--hud" id="btn-hud" type="button" aria-label="Hide the HUD except the compasses (H)" aria-keyshortcuts="H" aria-pressed="false" title="Hide HUD (H)">H</button>
         <button class="key-btn" id="btn-help" type="button" aria-label="Help" aria-keyshortcuts="?">?</button>
         <button class="key-btn" id="btn-pause" type="button" aria-label="Pause" aria-keyshortcuts="Escape">II</button>
       </div>
@@ -117,8 +119,8 @@
       <p class="shanty__title" id="shanty-title"></p>
       <p class="shanty__line" id="shanty-line" aria-live="off"></p>
       <div class="shanty__keys">
-        <button type="button" class="shanty__btn" id="btn-shanty" aria-keyshortcuts="M" aria-pressed="true"><kbd>M</kbd> <span id="shanty-toggle-label">Crew shanties on</span></button>
-        <button type="button" class="shanty__btn" id="btn-shanty-next" aria-keyshortcuts="N"><kbd>N</kbd> Next shanty</button>
+        <button type="button" class="shanty__btn" id="btn-shanty" aria-keyshortcuts="M" aria-pressed="true"><kbd>M</kbd> <span id="shanty-toggle-label">Score on</span></button>
+        <button type="button" class="shanty__btn" id="btn-shanty-next" aria-keyshortcuts="N"><kbd>N</kbd> Next track</button>
       </div>
     </div>
 
@@ -208,6 +210,38 @@
     </div>
   </dialog>
 
+  <dialog id="chart" class="chart" aria-labelledby="chart-title">
+    <header class="chart__head">
+      <div>
+        <h2 id="chart-title" class="display">Sea chart</h2>
+        <p class="muted">Click the sea to drop a waypoint (up to five). Click a waypoint to remove it. Scroll to zoom.</p>
+      </div>
+      <button class="key-btn" data-chart="close" type="button" aria-label="Close the chart">×</button>
+    </header>
+    <div class="chart__body">
+      <canvas id="chart-canvas" aria-label="Chart of the archipelago with your ship, islands, relics and waypoints"></canvas>
+      <aside class="chart__side">
+        <h3>Set a waypoint at</h3>
+        <button class="btn" data-chart="objective" type="button">The current objective</button>
+        <button class="btn" data-chart="tortuga" type="button">Port Tortuga</button>
+        <button class="btn" data-chart="relic" type="button">The nearest relic</button>
+        <h3>View</h3>
+        <button class="btn" data-chart="zoom-ship" type="button">Around my ship</button>
+        <button class="btn" data-chart="zoom-all" type="button">Whole archipelago</button>
+        <button class="btn btn--quiet" data-chart="clear" type="button">Clear all waypoints</button>
+        <ul class="chart__legend">
+          <li><i class="lg lg--ship"></i>Your ship</li>
+          <li><i class="lg lg--wp"></i>Waypoint</li>
+          <li><i class="lg lg--obj"></i>Objective</li>
+          <li><i class="lg lg--relic"></i>Sunken relic</li>
+          <li><i class="lg lg--navy"></i>Royal Navy</li>
+          <li><i class="lg lg--cursed"></i>Cursed ship</li>
+        </ul>
+        <p class="chart__status" id="chart-status" role="status"></p>
+      </aside>
+    </div>
+  </dialog>
+
   <dialog id="pause" class="sheet" aria-labelledby="pause-title">
     <h2 id="pause-title" class="display">Heave to</h2>
     <p class="muted" id="pause-weather"></p>
@@ -222,6 +256,7 @@
       <label>Sound <input type="range" id="set-volume" min="0" max="1" step="0.05"></label>
       <label>Music <input type="range" id="set-music" min="0" max="1" step="0.05"></label>
       <label>Quality <select id="set-quality"><option value="high">High</option><option value="low">Low</option></select></label>
+      <label class="check"><input type="checkbox" id="set-minhud"> Minimal HUD: compasses only (H)</label>
     </div>
   </dialog>
 
@@ -282,8 +317,10 @@
           <div><dt><kbd>L</kbd></dt><dd>Douse or light the lanterns</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Bow mortar (after the refit)</dd></div>
           <div><dt><kbd>T</kbd></dt><dd>Change the weather (Voyage)</dd></div>
+          <div><dt><kbd>G</kbd></dt><dd>Sea chart: see the archipelago and set up to five waypoints</dd></div>
+          <div><dt><kbd>H</kbd></dt><dd>Hide the HUD except the wind rose and the compass</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>Camera: helm, low bow, cinematic battle cam (slow-motion broadside tracking)</dd></div>
-          <div><dt><kbd>M</kbd> <kbd>N</kbd></dt><dd>Crew shanties on or off; next shanty</dd></div>
+          <div><dt><kbd>M</kbd> <kbd>N</kbd></dt><dd>Sailing score on or off; next track</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Heave to (pause)</dd></div>
           <div><dt><kbd>?</kbd></dt><dd>This book</dd></div>
         </dl>
@@ -291,8 +328,8 @@
       <section>
         <h3>Words of the sea</h3>
         <dl class="glossary">
-          <div><dt>In irons</dt><dd>Bow pointed into the wind. The sails go slack and the ship drifts astern. Turn 45° off the wind to get moving.</dd></div>
-          <div><dt>Tacking</dt><dd>Zig-zagging at about 45° either side of the wind to make way toward it.</dd></div>
+          <div><dt>In irons</dt><dd>Bow pointed into the wind. The sails go slack and the ship drifts gently astern. Turn about 20–30° off the wind to get moving.</dd></div>
+          <div><dt>Tacking</dt><dd>Zig-zagging about 30° either side of the wind to make way toward it.</dd></div>
           <div><dt>Broad reach</dt><dd>Wind over the stern quarter. A square-rigger's fastest point of sail.</dd></div>
           <div><dt>Broadside</dt><dd>Every gun on one side, fired bow to stern.</dd></div>
           <div><dt>Chainshot</dt><dd>Two balls on a chain that tear sails and slow a ship.</dd></div>
@@ -318,7 +355,7 @@
   <div id="guide-invite" class="invite" role="dialog" aria-labelledby="invite-title" hidden>
     <p class="invite__kicker">First time aboard?</p>
     <p class="invite__title" id="invite-title">Take a short walk round the ship</p>
-    <p class="invite__body">Eleven sightings through the spyglass: sails, wind, guns, the compass and how to win a fight. Under two minutes.</p>
+    <p class="invite__body">Thirteen sightings through the spyglass: sails, wind, guns, the compass, the chart and how to win a fight. About two minutes.</p>
     <div class="invite__actions">
       <button class="btn btn--lamp" data-invite="start" type="button">Show me</button>
       <button class="btn btn--quiet" data-invite="later" type="button">Not now</button>

@@ -32,8 +32,9 @@ const DEG = Math.PI / 180;
  */
 export function polar(twa) {
   const d = twa / DEG;
-  if (d < 28) return 0;
-  const pts = [[28, 0], [40, 0.38], [50, 0.58], [70, 0.78], [95, 0.88], [125, 1.0], [150, 0.97], [180, 0.86]];
+  // A forgiving, game-friendly rig: only an 18° wedge either side of the wind is dead.
+  if (d < 18) return 0;
+  const pts = [[18, 0], [24, 0.32], [32, 0.52], [45, 0.66], [70, 0.8], [95, 0.9], [125, 1.0], [150, 0.97], [180, 0.88]];
   for (let i = 1; i < pts.length; i++) {
     if (d <= pts[i][0]) {
       const [a0, v0] = pts[i - 1], [a1, v1] = pts[i];
@@ -48,8 +49,8 @@ export function polar(twa) {
 /** Name for the HUD wind rose. */
 export function pointOfSail(twa) {
   const d = twa / DEG;
-  if (d < 30) return 'In irons';
-  if (d < 60) return 'Close-hauled';
+  if (d < 18) return 'In irons';
+  if (d < 55) return 'Close-hauled';
   if (d < 110) return 'Beam reach';
   if (d < 155) return 'Broad reach';
   return 'Running';
@@ -84,7 +85,7 @@ export function targetSpeed({ heading, windAngle, windSpeed, trim, maxSpeed, sai
   const sails = 0.25 + 0.75 * Math.max(0, Math.min(1, sailHealth));
   let v = maxSpeed * eff * trim * windFactor * sails * (1 - 0.45 * listing);
   // In irons the sails are taken aback and push the ship astern.
-  if (twa < 28 * DEG && trim > 0) v = -0.9 * trim;
+  if (twa < 18 * DEG && trim > 0) v = -0.45 * trim;
   return v;
 }
 

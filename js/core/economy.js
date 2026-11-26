@@ -126,7 +126,7 @@ export function defaultSave() {
     bossesBeaten: 0,
     upgrades: { hull: 0, cannons: 0, rigging: 0, specials: 0 },
     look: { stain: 'oak', sail: 'bone', emblem: 'skull', figurehead: 'serpent', flag: 'black' },
-    settings: { volume: 0.8, music: 0.6, quality: 'high', shanties: true },
+    settings: { volume: 0.8, music: 0.6, quality: 'high', shanties: true, minimalHud: false },
     stats: { plundered: 0, sunk: 0, boarded: 0, playtime: 0 },
   };
 }
@@ -155,6 +155,7 @@ export function sanitizeSave(raw) {
     out.settings.music = num(raw.settings.music, 0, 1, d.settings.music);
     out.settings.quality = ['high', 'low'].includes(raw.settings.quality) ? raw.settings.quality : 'high';
     out.settings.shanties = raw.settings.shanties !== false;
+    out.settings.minimalHud = raw.settings.minimalHud === true;
   }
   if (raw.stats && typeof raw.stats === 'object') {
     out.stats.plundered = Math.floor(num(raw.stats.plundered, 0, 1e9, 0));

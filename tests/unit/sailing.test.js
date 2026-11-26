@@ -19,8 +19,10 @@ test('true wind angle: heading into the wind is 0, running is π', () => {
   assert.ok(Math.abs(trueWindAngle(Math.PI / 2, wind) - Math.PI / 2) < 1e-9);
 });
 
-test('polar: zero in irons, best on a broad reach, tacking at 45° works', () => {
+test('polar: a narrow in-irons wedge, best on a broad reach, tacking at 30° works', () => {
   assert.equal(polar(10 * D), 0);
+  assert.equal(polar(17 * D), 0);
+  assert.ok(polar(30 * D) > 0.45, 'close-hauled at 30° makes real way');
   assert.ok(polar(45 * D) > 0.4);
   assert.ok(polar(125 * D) >= polar(90 * D));
   assert.ok(polar(125 * D) > polar(180 * D));

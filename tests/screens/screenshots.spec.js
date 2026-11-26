@@ -95,12 +95,27 @@ test('shanty on the open sea', async ({ page }) => {
   await page.evaluate(() => {
     const g = window.__bh._game; g.voyage.spawnT = 1e9; window.__bh.weather('noon'); window.__bh.teleport(900, -900, 0.4);
     g.save.settings.shanties = true; g.updateShantyButton();
-    g.showShanty('Drunken Sailor', 'What shall we do with a drunken sailor?', false);
+    g.showShanty('The sailing score', 'Black Horizon', false);
     window.__bh.look(g.player.heading + Math.PI - 0.6, 0.2);
   });
   await settle(page, 3);
-  await page.evaluate(() => window.__bh._game.showShanty('Drunken Sailor', 'What shall we do with a drunken sailor?', false));
+  await page.evaluate(() => window.__bh._game.showShanty('The sailing score', 'Black Horizon', false));
   await shot(page, 'shanty');
+});
+
+test('sea chart and minimal HUD', async ({ page }) => {
+  await open(page);
+  await voyage(page, 'noon', () => { const g = window.__bh._game; const p = g.player; g.waypoints = [{ x: p.x + 420, z: p.z + 380 }, { x: p.x + 900, z: p.z - 200 }, { x: g.world.harbor.x, z: g.world.harbor.z, label: 'Port Tortuga' }]; window.__bh.look(p.heading + Math.PI - 0.7, 0.2); });
+  await settle(page, 2);
+  await page.evaluate(() => { window.__bh._game.chart.open(); });
+  await page.waitForTimeout(600);
+  // SwiftShader starves CSS animations; finish the dialog's open animation, then redraw the chart at its true size.
+  await page.evaluate(() => { document.getAnimations().forEach((a) => { try { a.finish(); } catch { /* infinite */ } }); window.__bh._game.chart.resize(); });
+  await settle(page, 0.1);
+  await shot(page, 'chart');
+  await page.evaluate(() => { const g = window.__bh._game; g.chart.close(); g.setMinimalHud(true); });
+  await settle(page, 2);
+  await shot(page, 'minimal-hud');
 });
 
 test('midnight bioluminescence', async ({ page }) => {

@@ -58,7 +58,7 @@ test.describe('captains, shanties, camera, craft', () => {
     await expect(page.locator('#title-captain')).toHaveText('Captain Tester');
   });
 
-  test('crew shanties start when cruising, M toggles them, combat cuts them off with a callout', async ({ page }) => {
+  test('the sailing score starts when cruising, M toggles it, combat cuts it off with a callout', async ({ page }) => {
     await openGame(page, { shanties: true });
     await page.locator('#btn-sail').click(); // a real click unlocks Web Audio
     await clearSea(page);
@@ -68,7 +68,7 @@ test.describe('captains, shanties, camera, craft', () => {
     expect(s.shanty.on).toBe(true);
     expect(s.shanty.playing).toBe(true);
     await expect(page.locator('#shanty-line')).not.toHaveText('', { timeout: 8000 });
-    await expect(page.locator('#shanty-title')).toContainText(s.shanty.song);
+    await expect(page.locator('#shanty-line')).toContainText(s.shanty.song);
     // N skips to the next song.
     const before = s.shanty.song;
     await press(page, 'KeyN'); await advance(page, 0.1);
@@ -175,7 +175,7 @@ test.describe('captains, shanties, camera, craft', () => {
     await start(page, 'voyage');
     await page.waitForFunction(() => !!window.__bh._game.composer, null, { timeout: 60_000 });
     // The CDN build minifies class names, so check the passes by identity and shape.
-    const p = await page.evaluate(() => { const g = window.__bh._game; const ps = g.composer.passes; return { n: ps.length, render: ps[0].scene === g.scene && ps[0].camera === g.camera, bloom: ps[1] === g.bloom && typeof ps[1].strength === 'number', last: ps[ps.length - 1].renderToScreen === true }; });
+    const p = await page.evaluate(() => { const g = window.__bh._game; const ps = g.composer.passes; return { n: ps.length, render: ps[0].scene === g.scene && ps[0].camera === g.camera, bloom: ps[1] === g.bloom && typeof ps[1].strength === 'number', last: g.composer.renderToScreen === true && g.composer.isLastEnabledPass(ps.length - 1) }; });
     expect(p).toEqual({ n: 5, render: true, bloom: true, last: true });
     const hull = await page.evaluate(() => { const m = window.__bh._game.player.model.hull.material; return { type: m.type, clearcoat: m.clearcoat }; });
     expect(hull.type).toBe('MeshPhysicalMaterial');

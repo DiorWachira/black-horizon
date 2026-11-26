@@ -9,22 +9,22 @@ test.describe('first-run guide and help', () => {
     await invite.locator('[data-invite="start"]').click();
     const card = page.locator('.coach__card');
     await expect(card).toBeVisible();
-    await expect(page.locator('#coach-count')).toHaveText('Sighting 1 of 12');
+    await expect(page.locator('#coach-count')).toHaveText('Sighting 1 of 13');
     await expect(page.locator('#coach-title')).toContainText('lantern');
     // Keyboard: → advances, focus is inside the card.
     await expect(page.locator('[data-coach="next"]')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('#coach-count')).toHaveText('Sighting 2 of 12');
+    await expect(page.locator('#coach-count')).toHaveText('Sighting 2 of 13');
     await page.locator('[data-coach="next"]').click();
     // The tour crosses into the voyage and waits for the wind rose.
-    await expect(page.locator('#coach-count')).toHaveText('Sighting 3 of 12');
+    await expect(page.locator('#coach-count')).toHaveText('Sighting 3 of 13');
     await expect(page.locator('#coach-title')).toHaveText('Read the wind');
     await expect(page.locator('#hud')).toBeVisible();
     expect((await state(page)).phase).toBe('tour');
     // Back works, but not onto the title steps once at sea.
     await page.locator('[data-coach="next"]').click();
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#coach-count')).toHaveText('Sighting 3 of 12');
+    await expect(page.locator('#coach-count')).toHaveText('Sighting 3 of 13');
     await page.keyboard.press('Escape');
     await expect(page.locator('#coach')).toBeHidden();
     expect((await state(page)).phase).toBe('play');
@@ -55,7 +55,7 @@ test.describe('first-run guide and help', () => {
     await page.locator('#btn-help').click();
     await expect(help).toBeVisible();
     await help.locator('[data-help="tour-screen"]').click();
-    await expect(page.locator('#coach-count')).toHaveText('Sighting 1 of 10');
+    await expect(page.locator('#coach-count')).toHaveText('Sighting 1 of 11');
     await expect(page.locator('#coach-title')).toHaveText('Read the wind');
     await page.keyboard.press('Escape');
   });

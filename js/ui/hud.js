@@ -71,7 +71,7 @@ export class Hud {
     }
     // Point-of-sail sectors, drawn relative to where the wind comes from.
     const sectors = [
-      ['irons', 0, 30], ['close', 30, 60], ['beam', 60, 110], ['broad', 110, 155], ['run', 155, 180],
+      ['irons', 0, 18], ['close', 18, 55], ['beam', 55, 110], ['broad', 110, 155], ['run', 155, 180],
     ];
     const arc = (a0, a1, r) => {
       const p = (a) => [Math.sin(a * DEG) * r, -Math.cos(a * DEG) * r];

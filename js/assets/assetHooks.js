@@ -45,9 +45,25 @@ export const HDRI = {
   background: false,
 };
 
+/**
+ * 3. YOUR OWN MUSIC (.mp3 / .ogg / .wav)
+ *
+ * The game's sailing score is original music synthesised in code
+ * (js/audio/sailingScore.js). If you hold a licence to other music, put the
+ * files in `assets/` and list them here; they play in order, in place of the
+ * synthesised themes, whenever the score would play. Only add music you have
+ * the right to use, especially if you publish the game.
+ */
+export const MUSIC = {
+  tracks: [
+    // { title: 'My licensed track', url: 'assets/music/track-01.mp3' },
+  ],
+};
+
 /** Load whichever optional assets are configured. Never throws; logs a note on failure. */
 export async function loadOptionalAssets(game) {
   const tasks = [];
+  if (MUSIC.tracks.length) game.score.setExternalTracks(MUSIC.tracks);
   if (HDRI.url) tasks.push(loadHdri(game).catch((e) => console.warn(`HDRI not loaded (${HDRI.url}):`, e?.message || e)));
   if (SHIP_GLB.url) tasks.push(loadShip(game).catch((e) => console.warn(`Ship model not loaded (${SHIP_GLB.url}):`, e?.message || e)));
   await Promise.all(tasks);

@@ -22,10 +22,11 @@ import { Guide, HelpDrawer, guideSeen } from './ui/guide.js';
 import { Shipyard, BrassCompass, Spyglass } from './ui/shipyardAndMap.js';
 import { ProfileManager, rankFor } from './data/profileManager.js';
 import { CaptainsLog } from './ui/captainsLog.js';
-import { ShantyChoir } from './audio/seaShanties.js';
+import { SailingScore } from './audio/sailingScore.js';
 import { CinematicCam } from './camera/cinematicCam.js';
 import { createHorizonLife } from './world/archipelago.js';
 import { loadOptionalAssets } from './assets/assetHooks.js';
+import { SeaChart, WAYPOINT_REACHED } from './ui/seaChart.js';
 
 const params = new URLSearchParams(location.search);
 const LOWFX = params.has('lowfx');
@@ -200,12 +201,30 @@ class Game {
     this.bannerQueue = [];
     this.lastBossFrac = 1;
     this.cam = new CinematicCam();
-    this.choir = new ShantyChoir(this.audio);
-    this.choir.onLine = (title, text, chorus) => this.showShanty(title, text, chorus);
-    this.choir.onStop = (callout) => this.shantyStopped(callout);
+    this.score = new SailingScore(this.audio);
+    this.score.onLine = (title, text, chorus) => this.showShanty(title, text, chorus);
+    this.score.onStop = (callout) => this.shantyStopped(callout);
     this.cruiseT = 0;
     this.autosaveT = 0;
     this.horizon = createHorizonLife(this.scene, this.rng);
+    this.waypoints = [];
+    this.beacons = this.makeBeacons();
+    this.chart = new SeaChart({
+      world: () => this.world,
+      player: () => this.player,
+      objective: () => this.objectiveTarget(),
+      enemies: () => this.enemies.filter((e) => e.alive && Math.hypot(e.x - this.player.x, e.z - this.player.z) < 900),
+      waypoints: () => this.waypoints,
+      setWaypoints: (list) => { this.waypoints = list; },
+      harbor: () => this.world.harbor,
+      nearestRelic: () => this.nearestRelic(),
+      onOpen: () => { this.releaseLock(); this.chartPrev = this.phase; if (this.phase === 'play') this.phase = 'chartopen'; },
+      onClose: () => { if (this.phase === 'chartopen') this.phase = 'play'; },
+      click: () => this.audio.click(),
+    });
+    $('btn-chart').addEventListener('click', () => this.chart.toggle());
+    $('btn-hud').addEventListener('click', () => this.toggleMinimalHud());
+    $('set-minhud').addEventListener('change', (e) => this.setMinimalHud(e.target.checked));
     this.log = new CaptainsLog({
       pm: PROFILES,
       onSelect: (p, isNew) => this.useProfile(p, isNew),
@@ -220,6 +239,9 @@ class Game {
     window.addEventListener('pagehide', () => this.saveProgress());
     this.refreshCaptain();
     this.updateShantyButton();
+    document.body.classList.toggle('hud-min', !!this.save.settings.minimalHud);
+    $('btn-hud').setAttribute('aria-pressed', String(!!this.save.settings.minimalHud));
+    $('set-minhud').checked = !!this.save.settings.minimalHud;
 
     this.bindInput();
     this.setupGuide();
@@ -289,7 +311,7 @@ class Game {
   // ------------------------------------------------------------ Input
 
   bindInput() {
-    const gameKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyL', 'KeyR', 'KeyT', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyC', 'KeyM', 'KeyN', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+    const gameKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyL', 'KeyR', 'KeyT', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyC', 'KeyM', 'KeyN', 'KeyG', 'KeyH', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
     window.addEventListener('keydown', (e) => {
       if (e.target.closest?.('input, select, textarea')) return;
       if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) {
@@ -368,7 +390,7 @@ class Game {
   }
 
   anyDialogOpen() {
-    return ['pause', 'yard', 'end', 'help', 'logbook'].some((id) => $(id).open);
+    return ['pause', 'yard', 'end', 'help', 'logbook', 'chart'].some((id) => $(id).open);
   }
 
   releaseLock() {
@@ -493,12 +515,13 @@ class Game {
     const steps = [
       { screen: 'title', target: '.lanterns', title: 'Light a lantern to choose a voyage', body: 'Amber is the open sea and its bounties. Emerald is five ghost captains in a row. Flame is the whirlpool gauntlet. Each keeps its own record in the ship\'s log.' },
       { screen: 'title', target: '#btn-title-yard', title: 'The shipwright', body: 'Spend plunder on armour, guns, rigging and swivels, and change the hull stain, canvas, emblem, figurehead and flag. The hull updates as you choose.' },
-      { screen: 'game', before: ensureVoyage, target: '#windrose', title: 'Read the wind', body: 'The arrow shows where the wind comes from. Amber arcs are good points of sail; the dark red wedge is <b>in irons</b>, where the ship stalls. To sail upwind, tack about 45° either side of it.' },
+      { screen: 'game', before: ensureVoyage, target: '#windrose', title: 'Read the wind', body: 'The arrow shows where the wind comes from. Amber arcs are good points of sail; the dark red wedge is <b>in irons</b>, where the ship stalls. It is narrow (about 18° either side of the wind); to sail upwind, zig-zag about 30° off it.' },
       { screen: 'game', target: '#trim', title: 'Set your canvas', body: '<kbd>W</kbd> and <kbd>S</kbd> step between furled, half sail and full billow. Half sail turns tightest. Full billow is fastest. <kbd>A</kbd> and <kbd>D</kbd> put the helm over.' },
       { screen: 'game', target: '#helm .guns', title: 'Gunports open when guns are loaded', body: '<kbd>Q</kbd> fires the port broadside and <kbd>E</kbd> the starboard, rippling bow to stern. Each lid slams shut while its crew reloads, and a fuse line shows how long.' },
       { screen: 'game', target: '#ammo', title: 'Choose your shot', body: '<kbd>1</kbd> Roundshot holes hulls. <kbd>2</kbd> Chainshot shreds sails. <kbd>3</kbd> Grapeshot breaks crews. <kbd>4</kbd> or <kbd>Space</kbd> drops a powder keg astern for anyone chasing you.' },
       { screen: 'game', target: null, title: 'Aim with the sea', body: 'The amber ribbon on the water is where the shot will land, and it swings as the hull rolls. Look up to raise the guns. Left-click fires the side you are facing. Hold right-click for the spyglass.' },
       { screen: 'game', target: '#compass', title: 'The cursed compass', body: 'The green needle points at whatever matters most: your bounty, a sunken relic, the Kraken\'s deep or, when you are hurt, Port Tortuga.' },
+      { screen: 'game', target: '#btn-chart', title: 'The sea chart and waypoints', body: 'Press <kbd>G</kbd> for the chart of the archipelago. Click the sea to drop up to five waypoints; the compass and an amber light column at sea lead you to each in turn. <kbd>H</kbd> hides the HUD except the compasses.' },
       { screen: 'game', target: '#objective', title: 'The bounty board', body: 'Your current job and its reward. Sink or board the named ship, raise relics, and three relics wake a ghost galleon from the fog.' },
       { screen: 'game', target: '#lamp', title: 'Lanterns and stealth', body: 'At night <kbd>L</kbd> douses your lanterns, so lookouts see you at a third of the range. Keep out of Royal Navy searchlights.' },
       { screen: 'game', target: '#hull', title: 'Hull, crew and boarding', body: 'Each plank is a tenth of your hull. Grapeshot an enemy until its crew breaks, come within a ship\'s length and press <kbd>F</kbd> to board for double gold and quick repairs. Dock at Tortuga with <kbd>F</kbd> to refit.' },
@@ -532,7 +555,7 @@ class Game {
     this.player.clearGrapples();
     this.bossShip = null;
     this.cam.endTrack();
-    if (this.choir?.playing) this.choir.stop(false);
+    if (this.score?.playing) this.score.stop(false);
     this.vortex.strength = 0; this.vortex.depth = 0;
     this.arenaWall.object.visible = false;
     this.vortexWall.object.visible = false;
@@ -563,6 +586,7 @@ class Game {
     this.weatherOverride = null;
     this.manualWeather = null;
     this.camYaw = Math.PI; this.camPitch = 0.2;
+    this.waypoints = [];
     const st = { kills: 0, gold: 0 };
     this.runStats = st;
     if (mode === 'voyage') this.startVoyage();
@@ -934,6 +958,7 @@ class Game {
     this.refreshCaptain();
     this.refreshTitle();
     this.updateShantyButton();
+    this.setMinimalHud(!!this.save.settings.minimalHud);
     if (this.phase !== 'title') this.toTitle();
     this.hud.toast(isNew ? `Captain ${profile.captain} signs the log. Fair winds.` : `Welcome back, Captain ${profile.captain}.`, 'gold');
     if (!guideSeen()) this.guide.showInvite();
@@ -961,6 +986,79 @@ class Game {
     this.refreshCaptain();
   }
 
+  // ------------------------------------------------------------ Waypoints & HUD
+
+  /** Amber light columns that mark waypoints at sea, visible from kilometres away. */
+  makeBeacons() {
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
+    geo.translate(0, 0.5, 0);
+    const ringGeo = new THREE.RingGeometry(0.8, 1, 48);
+    ringGeo.rotateX(-Math.PI / 2);
+    const list = [];
+    for (let i = 0; i < 5; i++) {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uOpacity: { value: 0.5 }, uColor: { value: new THREE.Color('#f2a33a') } },
+        vertexShader: 'varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uOpacity; uniform vec3 uColor; varying float vY; void main(){ float a = (1.0 - vY) * (0.35 + 0.65 * smoothstep(0.0, 0.05, vY)); gl_FragColor = vec4(uColor * 2.0, a * uOpacity); }',
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+      });
+      const col = new THREE.Mesh(geo, mat);
+      col.frustumCulled = false;
+      col.renderOrder = 9;
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#f2a33a', transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+      ring.renderOrder = 9;
+      col.visible = ring.visible = false;
+      col.name = 'waypointBeacon';
+      this.scene.add(col, ring);
+      list.push({ col, ring });
+    }
+    return list;
+  }
+
+  /** Place the beacons, and retire waypoint 1 when the ship reaches it. */
+  updateWaypoints() {
+    const p = this.player;
+    const atSea = this.mode !== 'title' && this.phase !== 'title';
+    if (atSea && this.waypoints.length && p.alive) {
+      const w = this.waypoints[0];
+      if (Math.hypot(w.x - p.x, w.z - p.z) < WAYPOINT_REACHED) {
+        this.waypoints.shift();
+        this.audio.bell();
+        this.hud.toast(this.waypoints.length ? `Waypoint reached. ${this.waypoints.length} to go.` : 'Final waypoint reached.', 'gold');
+      }
+    }
+    const cam = this.camera.position;
+    this.beacons.forEach((b, i) => {
+      const w = atSea ? this.waypoints[i] : null;
+      b.col.visible = b.ring.visible = !!w;
+      if (!w) return;
+      const d = Math.hypot(w.x - cam.x, w.z - cam.z);
+      // Wider with distance, so a far waypoint still reads as a column of light.
+      const r = Math.max(1.5, d / 260);
+      const y = this.waterAt(w.x, w.z);
+      b.col.position.set(w.x, y - 2, w.z);
+      b.col.scale.set(r, 160 + d * 0.04, r);
+      b.col.material.uniforms.uOpacity.value = (i === 0 ? 0.55 : 0.25) * Math.min(1, d / 60);
+      b.ring.position.set(w.x, y + 0.4, w.z);
+      b.ring.scale.setScalar(WAYPOINT_REACHED * (0.85 + 0.15 * Math.sin(this.real * 2)));
+      b.ring.material.opacity = (i === 0 ? 0.55 : 0.25) * Math.min(1, d / 40);
+    });
+  }
+
+  setMinimalHud(on) {
+    this.save.settings.minimalHud = !!on;
+    document.body.classList.toggle('hud-min', !!on);
+    $('btn-hud').setAttribute('aria-pressed', String(!!on));
+    $('btn-hud').title = on ? 'Show the full HUD (H)' : 'Hide HUD (H)';
+    $('set-minhud').checked = !!on;
+    writeSave(this.save);
+  }
+
+  toggleMinimalHud() {
+    this.setMinimalHud(!this.save.settings.minimalHud);
+    this.hud.toast(this.save.settings.minimalHud ? 'HUD hidden: compasses only. Press H to bring it back.' : 'Full HUD restored.');
+  }
+
   // ------------------------------------------------------------ Camera modes
 
   cycleCam() {
@@ -980,31 +1078,31 @@ class Game {
 
   toggleShanties() {
     this.save.settings.shanties = !this.shantiesOn();
-    if (!this.shantiesOn() && this.choir.playing) this.choir.stop(false);
+    if (!this.shantiesOn() && this.score.playing) this.score.stop(false);
     this.cruiseT = this.shantiesOn() ? 4 : 0;
     this.updateShantyButton();
-    this.hud.toast(this.shantiesOn() ? 'The crew may sing again.' : 'Silence on deck: no more shanties.');
+    this.hud.toast(this.shantiesOn() ? 'Sailing score on.' : 'Sailing score off. The sea and the guns still sound.');
     writeSave(this.save);
   }
 
   nextShanty() {
     if (!this.shantiesOn()) { this.toggleShanties(); }
     this.audio.init();
-    const song = this.choir.next();
-    if (!this.choir.playing && this.phase === 'play' && !this.hostileNear()) this.choir.start(this.choir.songIndex);
-    this.hud.toast(`Next shanty: ${song.title}.`);
+    const song = this.score.next();
+    if (!this.score.playing && this.phase === 'play' && !this.hostileNear()) this.score.start(this.score.songIndex);
+    this.hud.toast(`Next track: ${song.title}.`);
   }
 
   updateShantyButton() {
     const on = this.shantiesOn();
     $('btn-shanty').setAttribute('aria-pressed', String(on));
-    $('shanty-toggle-label').textContent = on ? 'Crew shanties on' : 'Crew shanties off';
+    $('shanty-toggle-label').textContent = on ? 'Score on' : 'Score off';
   }
 
   showShanty(title, text, chorus) {
     const box = $('shanty');
     box.dataset.quiet = 'false';
-    $('shanty-title').textContent = `${title}${chorus ? ' · all hands' : ''}`;
+    $('shanty-title').textContent = title;
     const line = $('shanty-line');
     line.dataset.tone = '';
     line.textContent = text;
@@ -1019,7 +1117,7 @@ class Game {
       line.dataset.tone = 'callout';
       line.textContent = 'Man the guns, Captain!';
       clearTimeout(this.calloutT);
-      this.calloutT = setTimeout(() => { if (!this.choir.playing) box.dataset.quiet = 'true'; }, 2600);
+      this.calloutT = setTimeout(() => { if (!this.score.playing) box.dataset.quiet = 'true'; }, 2600);
     } else box.dataset.quiet = 'true';
   }
 
@@ -1036,21 +1134,21 @@ class Game {
     const play = this.phase === 'play';
     box.hidden = !(play || this.phase === 'tour' || this.phase === 'paused');
     if (!play) {
-      if (this.choir.playing && (this.phase === 'title' || this.phase === 'end' || this.phase === 'yard')) this.choir.stop(false);
+      if (this.score.playing && (this.phase === 'title' || this.phase === 'end' || this.phase === 'yard')) this.score.stop(false);
       return;
     }
     const hostile = this.hostileNear();
     if (hostile) {
-      if (this.choir.playing) this.choir.stop(true);
+      if (this.score.playing) this.score.stop(true);
       this.cruiseT = 0;
     } else if (this.shantiesOn() && this.player.alive && this.player.sail.trim >= 0.5) {
       this.cruiseT += dt;
-      if (this.cruiseT > 5 && !this.choir.playing && this.audio.enabled) this.choir.start();
+      if (this.cruiseT > 5 && !this.score.playing && this.audio.enabled) this.score.start();
     } else {
       this.cruiseT = 0;
-      if (this.choir.playing) this.choir.stop(false);
+      if (this.score.playing) this.score.stop(false);
     }
-    this.audio.duck(this.choir.playing);
+    this.audio.duck(this.score.playing);
   }
 
   // ------------------------------------------------------------ Weather
@@ -1173,6 +1271,8 @@ class Game {
       }
       if (ed.has('KeyR')) this.fireMortar();
       if (ed.has('KeyC')) this.cycleCam();
+      if (ed.has('KeyG')) { this.keys.clear(); this.chart.open(); }
+      if (ed.has('KeyH')) this.toggleMinimalHud();
       if (ed.has('KeyM')) this.toggleShanties();
       if (ed.has('KeyN')) this.nextShanty();
       if (ed.has('KeyF')) this.interact();
@@ -1541,6 +1641,7 @@ class Game {
       e.lod = d > 1500 ? 2 : d > 420 ? 1 : 0;
       if (e.fog) e.fog.object.visible = e.lod < 2;
     }
+    this.updateWaypoints(dt);
     this.horizon.update(dt, this.camera, this.scene.fog.color, w, this.phase === "title" ? null : p.root.position);
     this.updateShanties(dt);
 
@@ -1579,8 +1680,22 @@ class Game {
     pu.uTime.value = this.real;
   }
 
+  /** The current objective's position, for the chart's quick waypoint. */
+  objectiveTarget() {
+    const saved = this.waypoints;
+    this.waypoints = [];
+    const t = this.compassTarget();
+    this.waypoints = saved;
+    return t;
+  }
+
   compassTarget() {
     const p = this.player;
+    // Your own waypoints come first: the compass leads to waypoint 1.
+    if (this.waypoints.length && this.mode !== 'title') {
+      const w = this.waypoints[0];
+      return { x: w.x, z: w.z, label: w.label ? `Waypoint 1 · ${w.label}` : 'Waypoint 1' };
+    }
     if (this.mode === 'voyage') {
       if (p.hull / p.hullMax < 0.35) { const h = this.world.harbor; return { x: h.x, z: h.z, label: 'Port Tortuga' }; }
       const b = this.bounty;
@@ -1894,10 +2009,13 @@ async function boot() {
         gauntlet: game.gauntlet ? { wave: game.gauntlet.wave, active: game.gauntlet.active } : null,
         dialogs: ['pause', 'yard', 'end', 'help', 'logbook'].filter((id) => document.getElementById(id).open),
         cam: { mode: game.cam.mode, name: game.cam.name, timeScale: game.cam.timeScale, tracking: game.cam.tracking },
-        shanty: { on: game.shantiesOn(), playing: game.choir.playing, song: game.choir.song.title },
+        shanty: { on: game.shantiesOn(), playing: game.score.playing, song: game.score.song.title },
         captain: game.captain ? { id: game.captain.id, name: game.captain.captain, ship: game.captain.ship, rank: rankFor(game.save).name, stats: { ...game.save.stats } } : null,
         lods: game.enemies.map((e) => e.lod ?? 0),
         crew: game.player.model.crew.length,
+        waypoints: game.waypoints.map((w) => ({ x: w.x, z: w.z, label: w.label || null })),
+        compass: game.compassTarget()?.label ?? null,
+        minimalHud: !!game.save.settings.minimalHud,
         guide: game.guide.active,
       };
     },

@@ -13,7 +13,8 @@ Sail a three-masted, galleon-built man-of-war (two tiers of guns, 18 on the weat
 | ![Midnight bioluminescence](docs/screenshots/midnight.png) | ![Hurricane](docs/screenshots/hurricane.png) |
 | ![Ghost captain in the Cursed Armada](docs/screenshots/armada.png) | ![The Kraken](docs/screenshots/kraken.png) |
 | ![Crew on deck, helm wheel and guns](docs/screenshots/deck.png) | ![Low-water bow cam](docs/screenshots/bow-cam.png) |
-| ![The Captain's Logbook](docs/screenshots/logbook.png) | ![Crew shanty lyric banner](docs/screenshots/shanty.png) |
+| ![The Captain's Logbook](docs/screenshots/logbook.png) | ![The sea chart with waypoints](docs/screenshots/chart.png) |
+| ![Minimal HUD: only the compasses](docs/screenshots/minimal-hud.png) | ![The sailing score banner](docs/screenshots/shanty.png) |
 | ![Port Tortuga shipwright](docs/screenshots/shipwright.png) | ![Title: three lanterns, three voyages](docs/screenshots/title.png) |
 
 ## Play
@@ -51,8 +52,10 @@ On launch the logbook asks who takes the helm. Create a captain (name, ship name
 | **R** | Bow mortar (after the swivels-and-mortar refit) |
 | **T** | Change the weather (Voyage) |
 | **C** | Camera: tactical helm cam → low-water bow cam → cinematic battle cam |
-| **M** | Crew shanties on or off (foley and guns stay) |
-| **N** | Next shanty |
+| **G** | Sea chart: the archipelago, your ship, relics and objectives; click to set up to five waypoints |
+| **H** | Hide the HUD except the wind rose and the compass (remembered per captain) |
+| **M** | Sailing score on or off (the sea and the guns still sound) |
+| **N** | Next track |
 | **Esc** | Heave to (pause), settings, shipwright |
 | **?** | The captain's book: controls, glossary, how the sea works, and the guided tour |
 | Arrow keys | Turn the camera without a mouse |
@@ -68,7 +71,7 @@ On touch screens a helm pad and fire buttons appear.
 | **Grapeshot** | Crews | Five-ball spread, strong up close and weak at range. Break a crew's morale, then board with **F** for double gold and quick repairs |
 | **Powder keg** | Pursuers | Floats astern, arms after a moment, and blows a fire-and-water geyser when a hull comes near (or when it's shot) |
 
-Sailing tips: square sails are fastest on a **broad reach** (wind over the stern quarter). Pointing within about 30° of the wind puts you **in irons**: you stall and drift astern. Tack 45° either side of it. The **aiming ribbon** on the water swings as the hull rolls, so fire on the up-roll for range.
+Sailing tips: square sails are fastest on a **broad reach** (wind over the stern quarter). Pointing within about 18° of the wind puts you **in irons**: you stall and drift gently astern. Close-hauled sailing (about 25–55° off the wind) still makes good speed, so tack about 30° either side of the wind to work upwind. The **aiming ribbon** on the water swings as the hull rolls, so fire on the up-roll for range.
 
 ## How it works
 
@@ -99,7 +102,8 @@ js/entities/enemiesAndMonsters.js  Sloops, merchants, frigates, raiders, ghost g
 js/combat/ballisticsAndFX.js  Projectiles, kegs, particles, splinters, plumes, rings, shake, hit-stop, aiming ribbon
 js/ui/hud.js, guide.js, shipyardAndMap.js  HUD, first-run guide and help, shipwright, 3D compass, spyglass
 js/audio/navalAudio.js     Web Audio synthesis: sea, wind, rain, creaks, guns, thunder, score
-js/audio/seaShanties.js    The crew's four shanties: formant voices, chorus, stomps, claps, concertina, fiddle
+js/audio/sailingScore.js   The original sailing score: string ostinatos, horns, choir, timpani (or your own licensed files)
+js/ui/seaChart.js          The sea chart (G), waypoints and their beacons
 js/data/profileManager.js  Captain profiles, notoriety ranks, auto-save, export/import (pure, unit-tested)
 js/camera/cinematicCam.js  Bow cam, battle cam, 0.35x slow-motion ball tracking
 js/ui/captainsLog.js       The Captain's Logbook screen
@@ -141,9 +145,15 @@ The Pages workflow copies an `assets/` folder automatically when one exists.
 - Enemy captains spot you by lookout range (shrinks at night with lanterns doused, and in fog), searchlight cones, gunfire and damage. They close, hold you on the beam at their preferred range, lead their shots, steer off the rocks, and flee when wounded (merchants run sooner).
 - **The Kraken** has six tentacles, each a 14-joint FABRIK chain with an S-curve ripple and a hooked tip. They rise, sway, wind up and slam the deck, or reach and grip the hull, which slows you and crushes the timbers. Shoot the glowing weak spots to kill each arm.
 
-### Crew shanties
+### The sailing score
 
-`js/audio/seaShanties.js` sings four traditional, public-domain shanties: *Drunken Sailor*, *Spanish Ladies*, *Leave Her, Johnny* and *Roll the Old Chariot*. A soloist leads the verse lines and the crew answers on the others and on every chorus. Each voice is a sawtooth plus triangle through three vowel formant filters with delayed vibrato; the chorus adds a baritone octave and a harmony a third below. Deck stomps land on the strong beats, handclaps between them, a concertina drone swells under each stanza, and a fiddle doubles the choruses. When you're out of combat with at least half sail set, the crew strikes up after five seconds of cruising and the score ducks under them. The moment a hostile ship closes, a gun fires or the Kraken rises, they stop, the bosun calls *"Man the guns, Captain!"* (Web Speech, where available) over a war drum, and the lyric banner shows the call. **M** silences the crew without muting the sea or the guns; **N** skips to the next song.
+`js/audio/sailingScore.js` plays an original, swashbuckling orchestral score while you cruise: four themes written for this game (*Black Horizon*, *Canvas and Salt*, *The Cursed Doubloons* and *Run Before the Wind*). Each has a driving string ostinato, a horn section carrying the melody, a choir pad on the chords, timpani on the downbeats and cymbal swells into each phrase; on the second pass the violins double the tune. When you're out of combat with at least half sail set, it starts after five seconds of cruising. The moment a hostile ship closes, a gun fires or the Kraken rises, it stops, the bosun calls *"Man the guns, Captain!"* (Web Speech, where available) over a war drum, and the battle music takes over. **M** turns the score off without muting the sea or the guns; **N** skips to the next track.
+
+The film soundtracks people associate with pirates are copyrighted, so the game doesn't reproduce them. If you hold a licence for music you'd rather hear, list the files in `MUSIC.tracks` in [`js/assets/assetHooks.js`](js/assets/assetHooks.js) and put them in `assets/`; they play in order in place of the synthesised themes.
+
+### Sea chart and waypoints
+
+**G** opens a chart of the archipelago centred on your ship: islands by name, Port Tortuga, unraised relics, the current objective, nearby ships by faction, and your heading. Click the sea to drop up to five waypoints (click one to remove it), or use the buttons to mark the objective, Port Tortuga or the nearest relic; scroll to zoom. The brass compass then leads to waypoint 1, an amber column of light marks it at sea (visible kilometres away, the next ones fainter), and reaching it rings the bell and hands over to the next. The game pauses while the chart is open. **H** hides everything except the wind rose and the compass for a clean view.
 
 ### Cameras
 
@@ -188,7 +198,7 @@ Signature pieces: **gunport racks** whose lids swing open as each gun is loaded;
 npm test
 ```
 
-Runs 55 unit tests on the pure simulation, the captain profiles (create, persist, rank, migrate a pre-logbook save, export/import, repair broken stores) and the shanty data (bars, pitches): wave inversion and steepness, sea heights per weather, the sailing polar and in-irons behaviour, ballistics, damage per shot type, listing, boarding, the shipwright economy and save validation, AI tactics, FABRIK, cloth, weather blending and modes.
+Runs 56 unit tests on the pure simulation, the captain profiles (create, persist, rank, migrate a pre-logbook save, export/import, repair broken stores) and the score data (bars, ranges, licensed-track override): wave inversion and steepness, sea heights per weather, the sailing polar and in-irons behaviour, ballistics, damage per shot type, listing, boarding, the shipwright economy and save validation, AI tactics, FABRIK, cloth, weather blending and modes.
 
 ```powershell
 npx playwright install chromium
@@ -198,7 +208,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Runs Playwright against a static server with SwiftShader, driving the game through `window.__bh` (`advance(seconds)`, `press(code)`, `spawn(kind)`, `kraken()`, `start(mode)` and so on). It covers sailing and trim, in irons, buoyancy in a hurricane, lanterns and weather, a 45-second random-input stress test, the rolling broadside, chainshot and grapeshot, boarding, kegs, enemy return fire, the Kraken, all three modes, relics and the ghost galleon, sinking and retrying, the shipwright, the guide (invite → tour across screens → Esc → never shown again), the help drawer, keyboard navigation, pause, and no overflow at 375 px. `upgrade.spec.js` covers this release: creating a captain on launch and finding them (gold, relics, rank, crest) after a reload; a second captain, switching, and export → strike → import; shanties starting after a cruise, **N**, **M**, and the bosun's callout when a frigate closes; **Q/E** broadsides with smoke, plumes and live audio; **C** cycling the cameras and the 0.35× tracking shot; the crew, wheel, rudder and grappling hooks; and the distance detail levels.
+Runs Playwright against a static server with SwiftShader, driving the game through `window.__bh` (`advance(seconds)`, `press(code)`, `spawn(kind)`, `kraken()`, `start(mode)` and so on). It covers sailing and trim, in irons, buoyancy in a hurricane, lanterns and weather, a 45-second random-input stress test, the rolling broadside, chainshot and grapeshot, boarding, kegs, enemy return fire, the Kraken, all three modes, relics and the ghost galleon, sinking and retrying, the shipwright, the guide (invite → tour across screens → Esc → never shown again), the help drawer, keyboard navigation, pause, and no overflow at 375 px. `upgrade.spec.js` covers this release: creating a captain on launch and finding them (gold, relics, rank, crest) after a reload; a second captain, switching, and export → strike → import; the score starting after a cruise, **N**, **M**, and the bosun's callout when a frigate closes; **Q/E** broadsides with smoke, plumes and live audio; **C** cycling the cameras and the 0.35× tracking shot; the crew, wheel, rudder and grappling hooks; and the distance detail levels. `navigation.spec.js` covers the chart (**G**), placing, removing and reaching waypoints, the compass and beacon, the minimal HUD (**H**) and its persistence, and making way 25° off the wind.
 
 `node tests/smoke.mjs http://localhost:5173` is a 30-second headless check: it creates a captain through the logbook, sails, and reports console errors and WebGL warnings.
 
@@ -227,7 +237,7 @@ To play offline, download `https://esm.sh/three@0.187.0` (or the `three` npm pac
 - The ocean is Gerstner-based, not FFT. FFT spectra need render-to-texture compute passes, and the game needs exact CPU height queries for buoyancy, which Gerstner gives for free.
 - Ships collide with islands and each other as circles, not hull shapes.
 - No gamepad support yet.
-- The four shanties are simplified arrangements of the traditional tunes, sung by synthesised vowels, not words. The bosun's spoken callout uses the browser's Web Speech voice where one exists; otherwise the war drum and the banner carry it.
+- The score is synthesised, so it sounds like a sampled orchestra's cousin rather than a recording. The bosun's spoken callout uses the browser's Web Speech voice where one exists; otherwise the war drum and the banner carry it.
 - Captains live in this browser's localStorage. Clearing site data deletes them, so export a backup first.
 - Headless Chrome (SwiftShader) prints "GPU stall due to ReadPixels" driver notices while it copies the WebGL canvas to its software compositor. The game never reads pixels back; `tests/smoke.mjs` counts these separately.
 - The pointer is captured on the first click at sea. Press **Esc** to release it (this also pauses).

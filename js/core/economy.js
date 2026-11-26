@@ -30,6 +30,7 @@ export const COSMETICS = {
   stain: {
     name: 'Hull stain',
     options: [
+      { id: 'sable', name: 'Sable & gilt', color: '#2e2925', trim: '#b8964f' },
       { id: 'oak', name: 'Weathered oak', color: '#6b4a2f', trim: '#3b2a1c' },
       { id: 'ebony', name: 'Charred ebony', color: '#211a17', trim: '#0e0b0a' },
       { id: 'crimson', name: 'Royal crimson', color: '#6e1f1c', trim: '#2a1310' },
@@ -39,6 +40,7 @@ export const COSMETICS = {
   sail: {
     name: 'Sail cloth',
     options: [
+      { id: 'sable', name: 'Sable, gilt-edged', color: '#3a3532', trim: '#c9a35a' },
       { id: 'bone', name: 'Bone canvas', color: '#e6dcc5' },
       { id: 'tar', name: 'Tarred black', color: '#2b2826' },
       { id: 'blood', name: 'Blood red', color: '#8c2a22' },
@@ -123,8 +125,9 @@ export function defaultSave() {
     bestGauntlet: 0,
     bossesBeaten: 0,
     upgrades: { hull: 0, cannons: 0, rigging: 0, specials: 0 },
-    look: { stain: 'oak', sail: 'bone', emblem: 'skull', figurehead: 'serpent', flag: 'black' },
-    settings: { volume: 0.8, music: 0.6, quality: 'high' },
+    look: { stain: 'sable', sail: 'sable', emblem: 'skull', figurehead: 'serpent', flag: 'black' },
+    settings: { volume: 0.8, music: 0.6, quality: 'high', shanties: true },
+    stats: { plundered: 0, sunk: 0, boarded: 0, playtime: 0 },
   };
 }
 
@@ -151,6 +154,13 @@ export function sanitizeSave(raw) {
     out.settings.volume = num(raw.settings.volume, 0, 1, d.settings.volume);
     out.settings.music = num(raw.settings.music, 0, 1, d.settings.music);
     out.settings.quality = ['high', 'low'].includes(raw.settings.quality) ? raw.settings.quality : 'high';
+    out.settings.shanties = raw.settings.shanties !== false;
+  }
+  if (raw.stats && typeof raw.stats === 'object') {
+    out.stats.plundered = Math.floor(num(raw.stats.plundered, 0, 1e9, 0));
+    out.stats.sunk = Math.floor(num(raw.stats.sunk, 0, 1e6, 0));
+    out.stats.boarded = Math.floor(num(raw.stats.boarded, 0, 1e6, 0));
+    out.stats.playtime = num(raw.stats.playtime, 0, 1e9, 0);
   }
   return out;
 }

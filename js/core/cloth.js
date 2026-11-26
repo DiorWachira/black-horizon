@@ -29,6 +29,7 @@ export class Cloth {
     this.pos.set(this.rest); this.prev.set(this.rest);
     this.dx = width / (w - 1);
     this.dy = height / (h - 1);
+    this.hLen = new Float32Array(h).fill(this.dx); // horizontal link length per row
     this.width = width; this.height = height;
   }
 
@@ -65,7 +66,7 @@ export class Cloth {
       for (let j = 0; j < h; j++) {
         for (let i = 0; i < w; i++) {
           const k = j * w + i;
-          if (i < w - 1) this.link(k, k + 1, this.dx);
+          if (i < w - 1) this.link(k, k + 1, this.hLen[j]);
           if (j < h - 1) this.link(k, k + w, restY);
         }
       }
@@ -97,6 +98,24 @@ export class Cloth {
     const ka = (pa / s) * diff, kb = (pb / s) * diff;
     pos[ao] += dx * ka; pos[ao + 1] += dy * ka; pos[ao + 2] += dz * ka;
     pos[bo] -= dx * kb; pos[bo + 1] -= dy * kb; pos[bo + 2] -= dz * kb;
+  }
+
+  /**
+   * Reshape into a triangle (a jib): row j spans (j / (h − 1)) of the full
+   * width from the luff, so the head is a point and the foot is the full width.
+   */
+  makeTriangle() {
+    const { w, h } = this;
+    for (let j = 0; j < h; j++) {
+      const f = Math.max(0.02, j / (h - 1));
+      this.hLen[j] = this.dx * f;
+      for (let i = 0; i < w; i++) {
+        const k = j * w + i;
+        this.rest[k * 3] = -this.width / 2 + (i / (w - 1)) * this.width * f;
+      }
+    }
+    this.pos.set(this.rest);
+    this.prev.set(this.rest);
   }
 
   /** Tear a hole around local (x, y). */

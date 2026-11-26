@@ -84,3 +84,11 @@ The first-run guide looks at each part of the ship through a round, brass-rimmed
 - **William Caslon's roman of the 1720s.** The display type.
 - **Assassin's Creed IV: Black Flag (2013), naval combat.** Studied as the best-in-class reference for chainshot slowing ships and fire barrels dropped astern. Our mechanics, art and UI are original.
 - **NN/g on onboarding tutorials.** The guide is opt-in and contextual rather than a forced deck of cards.
+
+## Release 2: crew, captains and cameras
+
+- **Captain's Logbook.** The sign-in screen uses the same tarred-plank grammar as every other sheet, not a paper ledger (paper/ink is retired in the ledger). Each captain is a plank lit by an amber edge when active; rank reads in amber because notoriety is *yours*. Crests are painted flags on their own fly colours. Striking a captain takes a second, explicit click.
+- **Shanty lyric banner.** Bottom-centre, set in the display face over the sea with only a text shadow, so it reads like a line of the log rather than a widget. The bosun's callout switches it to powder-flame. The **M** and **N** keys sit under it as small rope-coloured pills and stay visible whenever you're at sea.
+- **Camera tag.** A small italic tag names the camera for two seconds after **C**. Cinematic views dim the HUD to a quarter so the shot carries the moment.
+- **Ship craft.** The default livery became sable and gilt (from the reference images): near-black oak with gold wales, rails, balustrades and stern gallery, and sable canvas with gilt bolt-ropes and a gold crest. Gilt is a material (metalness 0.85), never a UI colour, so the "brass is hardware" rule holds.
+- **Distance.** One fog law for sea, land, ships, particles and the sky's horizon band, so the world recedes into a single haze. The horizon carries cheap silhouettes instead of real ships.

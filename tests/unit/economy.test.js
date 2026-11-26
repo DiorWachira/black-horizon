@@ -33,7 +33,7 @@ test('sanitizeSave repairs garbage', () => {
   assert.equal(s.upgrades.hull, 4);
   assert.equal(s.upgrades.cannons, 0);
   assert.equal(s.upgrades.rigging, 0);
-  assert.equal(s.look.stain, 'oak');
+  assert.equal(s.look.stain, 'sable');
   assert.equal(s.look.sail, 'blood');
   assert.equal(s.settings.volume, 1);
   assert.deepEqual(sanitizeSave(null), defaultSave());
@@ -41,7 +41,7 @@ test('sanitizeSave repairs garbage', () => {
 });
 
 test('the brief\'s four stains and four figureheads are offered', () => {
-  assert.deepEqual(COSMETICS.stain.options.map((o) => o.name), ['Weathered oak', 'Charred ebony', 'Royal crimson', 'Gilded teak']);
+  for (const n of ['Weathered oak', 'Charred ebony', 'Royal crimson', 'Gilded teak']) assert.ok(COSMETICS.stain.options.some((o) => o.name === n), n);
   assert.deepEqual(COSMETICS.figurehead.options.map((o) => o.name), ['Golden serpent', 'Iron kraken', 'Reaper skull', 'Royal lion']);
 });
 

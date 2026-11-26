@@ -265,7 +265,7 @@ function buildTortuga(mats, rng) {
   return { group: g, beam, markers };
 }
 
-const TORTUGA_ISLAND = { x: 0, z: 0, R: TORTUGA.radius, peak: 34, beach: 0.8, cliff: 0.6, s1: 0.4, s2: 2.1, s3: 1.3 };
+const TORTUGA_ISLAND = { x: 0, z: 0, R: TORTUGA.radius, peak: 34, beach: 0.88, cliff: 0.6, s1: 0.4, s2: 2.1, s3: 1.3 };
 
 /** Where ships dock: open water just off the quay head. */
 export function harborPoint() {
@@ -306,7 +306,7 @@ export function buildArchipelago(scene, seed = 7, { lowfx = false } = {}) {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (islands.some((o) => Math.hypot(o.x - x, o.z - z) < o.R + R + 260)) continue;
     islands.push({
-      x, z, R, peak: range(rng, 10, 48), beach: range(rng, 0.74, 0.86), cliff: rng(),
+      x, z, R, peak: range(rng, 10, 48), beach: range(rng, 0.88, 0.93), cliff: rng(),
       s1: rng() * 6.28, s2: rng() * 6.28, s3: rng() * 6.28, name: NAMES[(islands.length - 1) % NAMES.length],
     });
   }
@@ -435,6 +435,108 @@ export function buildArchipelago(scene, seed = 7, { lowfx = false } = {}) {
         r.group.rotation.z = Math.sin(t * 1.3 + r.id) * 0.12;
         r.glow.rotation.y = t * 1.6;
         r.glow.scale.setScalar(1 + 0.15 * Math.sin(t * 3 + r.id));
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Horizon life
+
+function silhouetteTexture(seed) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  // Hull.
+  g.beginPath();
+  g.moveTo(40, 200); g.quadraticCurveTo(128, 222, 222, 196); g.lineTo(212, 178); g.lineTo(52, 176); g.closePath(); g.fill();
+  g.fillRect(52, 164, 40, 14);
+  const masts = seed % 3 === 0 ? 2 : 3;
+  for (let m = 0; m < masts; m++) {
+    const x = 80 + m * (masts === 2 ? 70 : 48);
+    g.fillRect(x - 1.5, 52 + m * 6, 3, 126);
+    for (let s = 0; s < 3; s++) {
+      const y = 70 + m * 6 + s * 32;
+      const w = 34 - s * 7;
+      g.beginPath();
+      g.moveTo(x - w, y); g.lineTo(x + w, y); g.quadraticCurveTo(x + w + 4, y + 14, x + w - 2, y + 26); g.lineTo(x - w + 2, y + 26); g.quadraticCurveTo(x - w - 4, y + 14, x - w, y);
+      g.fill();
+    }
+  }
+  g.beginPath(); g.moveTo(205, 186); g.lineTo(250, 160); g.lineTo(250, 164); g.lineTo(208, 190); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * The distance is alive but never simulated: hazy ship silhouettes sail along
+ * the horizon (always kilometres off, so you never quite reach them) and gulls
+ * wheel over your masts by day. Real ships only appear as you close on them.
+ */
+export function createHorizonLife(scene, rng = Math.random) {
+  const sails = [];
+  for (let i = 0; i < 9; i++) {
+    const mat = new THREE.SpriteMaterial({ map: silhouetteTexture(i), transparent: true, depthWrite: false, fog: false, opacity: 0.45 });
+    const s = new THREE.Sprite(mat);
+    const scale = 34 + rng() * 30;
+    s.scale.set(scale, scale, 1);
+    s.renderOrder = -5;
+    s.name = 'horizonSail';
+    scene.add(s);
+    sails.push({ s, a: rng() * Math.PI * 2, d: 2600 + rng() * 1600, speed: (rng() < 0.5 ? -1 : 1) * (0.0015 + rng() * 0.003), scale });
+  }
+  const gullGeo = new THREE.BufferGeometry();
+  // A gull: body point plus two swept wings (each a thin triangle pair).
+  gullGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0.35, -0.55, 0.05, -0.05, 0, 0, -0.25,
+    0, 0, 0.35, 0, 0, -0.25, 0.55, 0.05, -0.05,
+    -0.55, 0.05, -0.05, -1.1, -0.1, -0.25, 0, 0, -0.25,
+    0.55, 0.05, -0.05, 0, 0, -0.25, 1.1, -0.1, -0.25,
+  ], 3));
+  gullGeo.computeVertexNormals();
+  const gullMat = new THREE.MeshStandardMaterial({ color: '#e9ebe8', side: THREE.DoubleSide, roughness: 0.9 });
+  const gulls = [];
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(gullGeo.clone(), gullMat);
+    m.scale.setScalar(1.6);
+    m.name = 'gull';
+    scene.add(m);
+    gulls.push({ m, a: rng() * 6.28, r: 22 + rng() * 40, h: 24 + rng() * 14, w: (rng() < 0.5 ? -1 : 1) * (0.25 + rng() * 0.2), flap: rng() * 6, base: m.geometry.attributes.position.array.slice() });
+  }
+  const tint = new THREE.Color();
+  const dark = new THREE.Color('#1a2026');
+  return {
+    sails, gulls,
+    update(dt, camera, fogColor, w, center) {
+      const cp = camera.position;
+      // Thick weather swallows the horizon entirely.
+      const vis = Math.max(0, 1 - w.fogDensity * 330) * (1 - w.night * 0.6);
+      tint.copy(fogColor).lerp(dark, 0.35);
+      for (const o of sails) {
+        o.a += o.speed * dt;
+        o.s.position.set(cp.x + Math.sin(o.a) * o.d, o.scale * 0.36 - 2, cp.z + Math.cos(o.a) * o.d);
+        o.s.material.color.copy(tint);
+        o.s.material.opacity = 0.5 * vis;
+        o.s.visible = vis > 0.03;
+      }
+      const day = w.night < 0.55 && w.rain < 0.5 && w.curse < 0.6;
+      for (const g of gulls) {
+        g.m.visible = day && !!center;
+        if (!g.m.visible) continue;
+        g.a += g.w * dt;
+        g.flap += dt * (5 + Math.sin(g.a * 3) * 2);
+        const x = center.x + Math.sin(g.a) * g.r, z = center.z + Math.cos(g.a) * g.r;
+        g.m.position.set(x, center.y + g.h + Math.sin(g.a * 2) * 2, z);
+        g.m.rotation.set(0, g.a + (g.w > 0 ? Math.PI / 2 : -Math.PI / 2), -g.w * 0.8);
+        // Flap: lift the wingtips.
+        const p = g.m.geometry.attributes.position;
+        const f = Math.sin(g.flap) * 0.45;
+        for (let i = 0; i < p.count; i++) {
+          const bx = g.base[i * 3];
+          p.setY(i, g.base[i * 3 + 1] + Math.abs(bx) * f);
+        }
+        p.needsUpdate = true;
       }
     },
   };

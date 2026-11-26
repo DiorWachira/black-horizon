@@ -45,6 +45,7 @@
   <!-- ===================== Title ===================== -->
   <section id="title" class="title" hidden>
     <header class="title__head">
+      <button class="captain-chip" id="btn-captain" type="button" aria-label="Switch captain"><span class="captain-chip__name" id="title-captain">Sign the log</span><span class="captain-chip__rank" id="title-rank"></span></button>
       <p class="title__kicker">A voyage in three lights</p>
       <h1 class="title__name display">Curse of the<br><span>Black Horizon</span></h1>
       <p class="title__lede">Sail an 18-gun brigantine through a cursed Caribbean. Light a lantern to choose your voyage.</p>
@@ -79,7 +80,7 @@
       <div><dt>Ghost captains laid to rest</dt><dd id="log-bosses">0</dd></div>
       <div><dt>Best gauntlet</dt><dd id="log-gauntlet">—</dd></div>
     </dl>
-    <p class="title__keys muted">W/S sails · A/D helm · Q/E broadsides · Right-click spyglass · <kbd>?</kbd> help</p>
+    <p class="title__keys muted">W/S sails · A/D helm · Q/E broadsides · C camera · M shanties · Right-click spyglass · <kbd>?</kbd> help</p>
   </section>
 
   <!-- ===================== HUD ===================== -->
@@ -94,6 +95,8 @@
       <div class="hud__purse">
         <p class="purse" title="Gold"><span class="purse__coin" aria-hidden="true"></span><span class="sr-only">Gold </span><span id="hud-gold" class="num">0</span></p>
         <p class="purse purse--relic" title="Cursed relics"><span class="purse__relic" aria-hidden="true"></span><span class="sr-only">Relics </span><span id="hud-relics" class="num">0</span></p>
+        <button class="captain-chip captain-chip--hud" id="hud-captain" type="button" aria-label="Captain's logbook"><span class="captain-chip__name" id="hud-captain-name"></span><span class="captain-chip__rank" id="hud-rank"></span></button>
+        <button class="key-btn" id="btn-cam" type="button" aria-label="Camera mode (C)" aria-keyshortcuts="C" title="Camera (C)">C</button>
         <button class="key-btn" id="btn-help" type="button" aria-label="Help" aria-keyshortcuts="?">?</button>
         <button class="key-btn" id="btn-pause" type="button" aria-label="Pause" aria-keyshortcuts="Escape">II</button>
       </div>
@@ -109,6 +112,15 @@
     <p class="prompt" id="prompt" hidden></p>
     <div class="banner" id="banner" hidden><p class="banner__kicker" id="banner-kicker"></p><p class="banner__title" id="banner-title"></p></div>
     <ol class="log" id="toasts" aria-live="polite"></ol>
+    <p class="cammode" id="cammode" aria-live="polite" hidden></p>
+    <div class="shanty" id="shanty" hidden>
+      <p class="shanty__title" id="shanty-title"></p>
+      <p class="shanty__line" id="shanty-line" aria-live="off"></p>
+      <div class="shanty__keys">
+        <button type="button" class="shanty__btn" id="btn-shanty" aria-keyshortcuts="M" aria-pressed="true"><kbd>M</kbd> <span id="shanty-toggle-label">Crew shanties on</span></button>
+        <button type="button" class="shanty__btn" id="btn-shanty-next" aria-keyshortcuts="N"><kbd>N</kbd> Next shanty</button>
+      </div>
+    </div>
 
     <div class="hud__bottom">
       <figure class="rose" id="windrose">
@@ -164,6 +176,38 @@
   </div>
 
   <!-- ===================== Dialogs ===================== -->
+  <dialog id="logbook" class="logbook" aria-labelledby="logbook-title">
+    <header class="logbook__head">
+      <div>
+        <h2 id="logbook-title" class="display">The Captain's Logbook</h2>
+        <p class="muted" id="lb-sub">Who takes the helm today?</p>
+      </div>
+      <button class="key-btn" data-lb="close" type="button" aria-label="Close the logbook">×</button>
+    </header>
+    <div class="logbook__cols">
+      <section class="logbook__existing" aria-labelledby="lb-existing">
+        <h3 id="lb-existing">Signed in the log</h3>
+        <ol class="captains" id="lb-list"></ol>
+        <p class="muted" id="lb-empty">No captains yet. Hoist your colours on the right.</p>
+        <div class="logbook__io">
+          <button class="btn" id="lb-export" type="button">Export captain (.json)</button>
+          <label class="btn btn--file" for="lb-import">Import save<input type="file" id="lb-import" accept="application/json,.json"></label>
+        </div>
+        <p class="lb-status" id="lb-status" role="status"></p>
+      </section>
+      <section class="logbook__new" aria-labelledby="lb-new">
+        <h3 id="lb-new">Hoist new colours</h3>
+        <form id="lb-form" novalidate>
+          <label class="field" for="lb-captain">Captain's name<input id="lb-captain" name="captain" maxlength="28" autocomplete="off" spellcheck="false" placeholder="Anne Bonny…" aria-describedby="lb-name-err"></label>
+          <p class="field__err" id="lb-name-err" role="alert" hidden></p>
+          <label class="field" for="lb-ship">Ship's name<input id="lb-ship" name="ship" maxlength="32" autocomplete="off" placeholder="The Black Horizon…"></label>
+          <fieldset class="crests" id="lb-crests"><legend>Starting flag crest</legend></fieldset>
+          <button class="btn btn--lamp btn--big" type="submit">Hoist your colours</button>
+        </form>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="pause" class="sheet" aria-labelledby="pause-title">
     <h2 id="pause-title" class="display">Heave to</h2>
     <p class="muted" id="pause-weather"></p>
@@ -238,6 +282,8 @@
           <div><dt><kbd>L</kbd></dt><dd>Douse or light the lanterns</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Bow mortar (after the refit)</dd></div>
           <div><dt><kbd>T</kbd></dt><dd>Change the weather (Voyage)</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>Camera: helm, low bow, cinematic battle cam (slow-motion broadside tracking)</dd></div>
+          <div><dt><kbd>M</kbd> <kbd>N</kbd></dt><dd>Crew shanties on or off; next shanty</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Heave to (pause)</dd></div>
           <div><dt><kbd>?</kbd></dt><dd>This book</dd></div>
         </dl>

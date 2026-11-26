@@ -127,6 +127,10 @@ vec3 skyColor(vec3 d, int oct, bool withRays) {
   col = mix(col, CURSE_GREEN * 0.45, uCurse * band * 0.75);
   // Lightning washes the whole dome.
   col += uFlashColor * uFlash * 0.35;
+  // The horizon band takes the fog colour, so far islands and the sea's edge
+  // dissolve into the sky instead of hanging in front of it.
+  float haze = (1.0 - smoothstep(-0.01, 0.07, d.y)) * clamp(uFogDensity * 500.0, 0.2, 0.9);
+  col = mix(col, uFogColor, haze);
   return col;
 }
 `;

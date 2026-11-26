@@ -48,6 +48,13 @@ export class NavalAudio {
   }
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+  /** Duck the score under the crew's singing. */
+  duck(on) {
+    if (!this.music || this.ducked === on) return;
+    this.ducked = on;
+    this.music.gain.setTargetAtTime((on ? 0.1 : 0.5) * this.musicVolume, this.ctx.currentTime, 0.8);
+  }
+
   setMusicVolume(v) { this.musicVolume = v; if (this.music) this.music.gain.setTargetAtTime(v * 0.5, this.ctx.currentTime, 0.1); }
 
   noiseBuffer(kind, seconds) {

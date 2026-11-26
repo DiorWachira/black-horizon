@@ -8,7 +8,7 @@ export const WEATHER = [
     zenith: '#1f63ad', horizon: '#b7dcec', fog: '#b4d4e2', fogDensity: 0.0007,
     cloud: 0.22, waveAmp: 0.62, choppy: 0.25, windSpeed: 7.5, rain: 0, lightning: 0,
     curse: 0, night: 0, bio: 0, stars: 0,
-    deep: '#08385a', shallow: '#33d4c4', exposure: 0.72, ambient: 1.0,
+    deep: '#0b4766', shallow: '#36d6c6', exposure: 0.74, ambient: 1.0,
   },
   {
     id: 'sunset', name: 'Crimson sunset squall',

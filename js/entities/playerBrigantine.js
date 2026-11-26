@@ -14,13 +14,17 @@ export function resolveLook(look) {
   return {
     hullColor: stain.color,
     trimColor: stain.trim,
-    trimMetal: stain.id === 'teak' ? 0.8 : 0.1,
+    trimMetal: stain.id === 'teak' || stain.id === 'sable' ? 0.85 : 0.1,
     sailColor: cosmetic('sail', look.sail).color,
+    sailTrim: cosmetic('sail', look.sail).trim || (stain.id === 'sable' || stain.id === 'teak' ? null : null),
     emblem: cosmetic('emblem', look.emblem).id,
     figurehead: cosmetic('figurehead', look.figurehead).id,
     flagColor: cosmetic('flag', look.flag).color,
   };
 }
+
+const _up = new THREE.Vector3(0, 1, 0);
+const _d = new THREE.Vector3();
 
 export class PlayerBrigantine extends Vessel {
   constructor(scene, save) {
@@ -139,6 +143,84 @@ export class PlayerBrigantine extends Vessel {
     this.reload = this.stats.reload;
     this.caliber = this.stats.caliber;
     this.kegs = Math.max(this.kegs, this.stats.kegs);
+  }
+
+  // ---------------------------------------------------------- Grappling hooks
+
+  /** Throw four iron grapnels across to a broken ship; ropes run taut once they bite. */
+  launchGrapples(target) {
+    this.clearGrapples();
+    const iron = new THREE.MeshStandardMaterial({ color: '#2a2b2d', metalness: 0.8, roughness: 0.45 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: '#6b5636', roughness: 0.95 });
+    const ropeGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 5, 1, true);
+    ropeGeo.translate(0, 0.5, 0);
+    const hooks = [];
+    for (let i = 0; i < 4; i++) {
+      const hook = new THREE.Group();
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), iron);
+      hook.add(shank);
+      for (let k = 0; k < 3; k++) {
+        const prong = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 5, 10, Math.PI * 0.8), iron);
+        prong.position.y = -0.35;
+        prong.rotation.set(0, (k / 3) * Math.PI * 2, Math.PI * 1.1);
+        hook.add(prong);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 4, 10), iron);
+      ring.position.y = 0.48;
+      hook.add(ring);
+      hook.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      const rope = new THREE.Mesh(ropeGeo, ropeMat);
+      rope.frustumCulled = false;
+      this.scene.add(hook, rope);
+      hooks.push({ hook, rope, u: (i / 3 - 0.5) * 0.55, t: -i * 0.14, from: new THREE.Vector3(), to: new THREE.Vector3(), pos: new THREE.Vector3() });
+    }
+    this.grapples = { target, hooks, t: 0, mats: [iron, ropeMat], ropeGeo };
+  }
+
+  updateGrapples(dt) {
+    const G = this.grapples;
+    if (!G) return;
+    G.t += dt;
+    const e = G.target;
+    // Which of our sides faces the prize, and which of hers faces us.
+    const toLocal = (v, wx, wz) => { const dx = wx - v.x, dz = wz - v.z, h = v.heading; return dx * Math.cos(h) - dz * Math.sin(h); };
+    const mySide = Math.sign(toLocal(this, e.x, e.z)) || 1;
+    const herSide = Math.sign(toLocal(e, this.x, this.z)) || 1;
+    const up = _up;
+    for (const h of G.hooks) {
+      h.t += dt;
+      const u = h.u;
+      h.from.set(mySide * this.model.shape.halfBeam(0.5 + u) * 0.98, this.model.shape.freeboard + 0.4, u * this.length);
+      this.model.body.localToWorld(h.from);
+      h.to.set(herSide * e.model.shape.halfBeam(0.5 + u * 0.8) * 0.98, e.model.shape.freeboard + 0.3, u * e.length * 0.8);
+      e.model.body.localToWorld(h.to);
+      const s = Math.max(0, Math.min(1, h.t / 0.65));
+      h.pos.lerpVectors(h.from, h.to, s);
+      h.pos.y += Math.sin(Math.PI * s) * 5;
+      h.hook.visible = h.t > 0;
+      h.rope.visible = h.t > 0;
+      h.hook.position.copy(h.pos);
+      if (s < 1) h.hook.rotation.set(h.t * 14, h.t * 9, 0);
+      else h.hook.rotation.set(Math.PI, 0, 0);
+      // Rope from our rail to the hook.
+      _d.subVectors(h.pos, h.from);
+      const len = _d.length() || 0.001;
+      h.rope.position.copy(h.from);
+      h.rope.scale.set(1, len, 1);
+      h.rope.quaternion.setFromUnitVectors(up, _d.multiplyScalar(1 / len));
+    }
+  }
+
+  clearGrapples() {
+    const G = this.grapples;
+    if (!G) return;
+    for (const h of G.hooks) {
+      this.scene.remove(h.hook, h.rope);
+      h.hook.traverse((o) => o.geometry?.dispose());
+    }
+    G.ropeGeo.dispose();
+    for (const m of G.mats) m.dispose();
+    this.grapples = null;
   }
 
   /** Rebuild the model with a new look, keeping position and physics state. */

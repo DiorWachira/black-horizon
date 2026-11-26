@@ -237,7 +237,7 @@ export class EnemyShip extends Vessel {
   }
 
   setOpacity(a) {
-    this.root.visible = a > 0.02;
+    this.hiddenByPhase = a <= 0.02;
     this.root.traverse((o) => {
       if (!o.material || o.isLine) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];

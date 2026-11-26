@@ -13,7 +13,8 @@ test.describe('voyage modes', () => {
     expect(boss).toBeTruthy();
     expect(boss.kind).toBe('ghost');
     await expect(page.locator('#bossbar')).toBeVisible();
-    await expect(page.locator('#boss-name')).toHaveText('The Widow\'s Lament');
+    await expect(page.locator('#boss-name')).toHaveText('Captain Morwenna Vane');
+    await expect(page.locator('#boss-ship')).toHaveText('The Widow\'s Lament');
     expect(s.weather.curse).toBeGreaterThan(0.4);
     // Sink her: the next captain follows.
     await page.evaluate(() => { window.__bh._game.bossShip.hull = 0; });
@@ -77,7 +78,7 @@ test.describe('voyage modes', () => {
   });
 
   test('shipwright: buying a refit spends gold and livery rebuilds the hull', async ({ page }) => {
-    await openGame(page);
+    const errors = await openGame(page);
     await page.evaluate(() => window.__bh.give(2000));
     await page.locator('#btn-title-yard').click();
     await expect(page.locator('#yard')).toBeVisible();
@@ -88,10 +89,13 @@ test.describe('voyage modes', () => {
     await page.locator('#tab-look').click();
     await page.locator('[data-look="stain:crimson"]').click();
     await expect(page.locator('[data-look="stain:crimson"]')).toHaveAttribute('aria-pressed', 'true');
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bh.save')));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bh.profiles')).list[0].save);
     expect(saved.upgrades.cannons).toBe(1);
     expect(saved.look.stain).toBe('crimson');
+    await page.evaluate(() => window.__bh.advance(1));
+    await page.waitForTimeout(800);
     await page.keyboard.press('Escape');
     await expect(page.locator('#yard')).toBeHidden();
+    expect(errors).toEqual([]);
   });
 });

@@ -1,17 +1,29 @@
 // Shared helpers for the e2e suites.
 export const GAME_URL = '/?lowfx=1&seed=7&nolock';
 
-/** Open the game, with the guide marked as seen (every suite except the guide's own). */
-export async function openGame(page, { guideSeen = true, url = GAME_URL, save = null } = {}) {
+export const TEST_CAPTAIN = { id: 'cap-test-e2e', captain: 'Tester', ship: 'The Probe', crest: 'skull' };
+
+/**
+ * Open the game. By default a test captain is already signed in for this tab
+ * (so the logbook stays closed) and the guide is marked as seen.
+ * save: optional save fields for the test captain. profile: false opens with an empty logbook.
+ */
+export async function openGame(page, { guideSeen = true, url = GAME_URL, save = null, profile = true, shanties = false } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript(([seen, s]) => {
+  await page.addInitScript(([seen, s, withProfile, cap, sing]) => {
     try {
       if (seen) localStorage.setItem('bh.guide.seen', '1');
-      if (s) localStorage.setItem('bh.save', JSON.stringify(s));
+      // Only seed on the first load of this page, so reload tests see real persistence.
+      if (withProfile && !sessionStorage.getItem('bh.seeded')) {
+        sessionStorage.setItem('bh.seeded', '1');
+        const save = { gold: 250, ...(s || {}), settings: { volume: 0.8, music: 0.6, quality: 'high', shanties: sing, ...((s && s.settings) || {}) } };
+        localStorage.setItem('bh.profiles', JSON.stringify({ v: 1, active: cap.id, list: [{ ...cap, save }] }));
+        sessionStorage.setItem('bh.session', cap.id);
+      }
     } catch { /* */ }
-  }, [guideSeen, save]);
+  }, [guideSeen, save, profile, TEST_CAPTAIN, shanties]);
   await page.goto(url);
   await page.waitForFunction(() => !!window.__bh, null, { timeout: 120_000 });
   return errors;

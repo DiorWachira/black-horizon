@@ -164,14 +164,21 @@ void main() {
   vec3 body = mix(uDeep, uShallow, clamp(absorb.g * 1.6, 0.0, 1.0));
 
   float NdV = max(dot(n, V), 0.0);
-  float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
+  // Schlick Fresnel (water F0 ≈ 0.02), with a little extra sheen from sub-pixel ripples.
+  float F = 0.035 + 0.965 * pow(1.0 - NdV, 5.0);
   vec3 R = reflect(-V, n);
-  R.y = abs(R.y) + 0.01;
-  vec3 refl = skyColor(R, 3, false);
+  // Rough distant water reflects sky from well above the haze band (a crisp, bluer horizon).
+  float far = smoothstep(120.0, 1500.0, dist);
+  R.y = max(abs(R.y), 0.03 + 0.2 * far);
+  R = normalize(R);
+  // The sea's horizon is a touch darker than the sky it mirrors, so the line reads.
+  vec3 refl = skyColor(R, 3, false) * mix(1.0, 0.82, far);
 
   vec3 L = normalize(uSunDir);
-  float diffuse = max(dot(n, L), 0.0) * 0.35 + 0.65;
-  vec3 col = body * diffuse * (0.35 + 0.65 * min(1.0, uSunPower)) ;
+  // Upwelling light: the water body is lit by the whole sky as well as the sun.
+  float diffuse = max(dot(n, L), 0.0) * 0.3 + 0.7;
+  vec3 skyFill = mix(uZenith, uHorizon, 0.35);
+  vec3 col = body * diffuse * (0.3 + 0.55 * min(1.0, uSunPower)) + body * skyFill * 0.35;
   col *= mix(1.0, 0.45, uNight);
 
   // Backlit crest translucency: light leaking through thin wave tops.
@@ -185,7 +192,12 @@ void main() {
   // Sun glint (sharp) and the long moon path (broad, at night).
   vec3 H = normalize(L + V);
   float NdH = max(dot(n, H), 0.0);
-  float glint = pow(NdH, mix(720.0, 160.0, uNight)) * mix(9.0, 3.0, uNight);
+  // Sun glitter: a finer ripple layer used only for the highlight, so sunlight
+  // breaks into thousands of sparkles without roughening the whole surface.
+  vec2 fine = rippleSlope(vWorld.xz * 3.7 + 11.0, uTime * 1.6) * 0.5 * detailFade;
+  vec3 ng = normalize(n + vec3(-fine.x, 0.0, -fine.y));
+  float NdHg = max(dot(ng, H), 0.0);
+  float glint = pow(NdHg, mix(900.0, 160.0, uNight)) * mix(14.0, 3.0, uNight) + pow(NdH, 180.0) * 0.6 * (1.0 - uNight);
   float path = pow(NdH, 40.0) * 0.25 * uNight;
   col += uSunColor * (glint + path) * uSunPower * (1.0 - uCloud * 0.6);
 
@@ -216,8 +228,11 @@ void main() {
       float armW = 1.0 + max(behind, 0.0) * 0.045;
       float arms = exp(-arm * arm / (armW * armW)) * step(0.0, behind);
       // Transverse ripples inside the wedge.
-      float wedge = step(abs(lat), max(behind, 0.0) * 0.3536 + w2.y * 0.5);
-      float trans = wedge * (0.5 + 0.5 * sin(behind * 0.9 - uTime * 3.0)) * 0.25 * step(0.0, behind);
+      // Transverse ripples: faint curved crests inside the wedge, fading softly at its edge.
+      float edge = max(behind, 0.0) * 0.3536 + w2.y * 0.5;
+      float wedge = 1.0 - smoothstep(edge * 0.55, edge, abs(lat));
+      float crestLine = pow(0.5 + 0.5 * sin(behind * 0.9 + lat * lat * 0.02 - uTime * 3.0), 6.0);
+      float trans = wedge * crestLine * 0.12 * smoothstep(0.0, 6.0, behind) * (1.0 - smoothstep(20.0, 70.0, behind));
       float cw = w2.y * 0.6 + max(behind, 0.0) * 0.05;
       float centre = exp(-lat * lat / (cw * cw)) * (behind > 0.0 ? 1.0 : 0.0);
       // Bow wave: white water pushed off the stem.
@@ -231,7 +246,8 @@ void main() {
   }
   wake = clamp(wake, 0.0, 1.0);
 
-  float foam = clamp(jFoam + reefFoam * 0.6 + wake, 0.0, 1.0) * vFade;
+  // Whitecaps live on the fine inner grid; out on the coarse rings they would alias into streaks.
+  float foam = clamp(jFoam * (1.0 - smoothstep(180.0, 420.0, dist)) + reefFoam * 0.6 + wake, 0.0, 1.0) * vFade;
   vec3 foamCol = mix(vec3(0.92, 0.95, 0.97), vec3(0.25, 0.3, 0.36), uNight * 0.8);
   foamCol *= (0.45 + 0.55 * min(1.0, uSunPower)) ;
   col = mix(col, foamCol, foam * 0.85);
@@ -254,9 +270,13 @@ void main() {
   col += uFlashColor * uFlash * (0.15 + F * 0.8);
 
   // Fog toward the horizon: blend to the sky colour along the view ray.
-  vec3 fogSky = skyColor(vec3(-V.x, 0.02, -V.z), 1, false);
-  vec3 fogCol = mix(uFogColor, fogSky, 0.55);
-  float fogF = 1.0 - exp(-pow(dist * uFogDensity, 1.6));
+  // Same fog law as the islands and ships (FogExp2 at 1.25× density) so the
+  // far sea, distant land and the horizon sky all melt into one haze.
+  // The sea keeps a slightly deeper, bluer tone than the sky haze all the way
+  // out, so the horizon reads as a line and distant land sits on the water.
+  vec3 fogCol = uFogColor * vec3(0.74, 0.82, 0.9);
+  float fd = dist * uFogDensity;
+  float fogF = min(0.9, 1.0 - exp(-fd * fd));
   col = mix(col, fogCol, clamp(fogF, 0.0, 1.0));
 
   gl_FragColor = vec4(col, 1.0);
@@ -291,7 +311,8 @@ function buildSkirt(innerHalf, segsPerSide, rings, farHalf) {
       const b = r * ringVerts + ((i + 1) % ringVerts);
       const c = (r + 1) * ringVerts + i;
       const d = (r + 1) * ringVerts + ((i + 1) % ringVerts);
-      idx.push(a, c, b, b, c, d);
+      // Counter-clockwise seen from above, so the rings face up and are not culled.
+      idx.push(a, b, c, b, d, c);
     }
   }
   const geo = new THREE.BufferGeometry();

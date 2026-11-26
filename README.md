@@ -4,12 +4,14 @@ A complete 3D naval action-adventure that runs in the browser with **no build st
 
 Sail an 18-gun brigantine through a cursed Caribbean. Fight with rolling broadsides and four kinds of shot, slip past Royal Navy searchlights with your lanterns doused, raise sunken relics, face ghost galleons that rise out of emerald fog, and fight off the Kraken.
 
-![A broadside at noon](docs/screenshots/broadside.png)
+![The brigantine under sable canvas](docs/screenshots/ship.png)
 
 | | |
 |---|---|
 | ![Midnight bioluminescence](docs/screenshots/midnight.png) | ![Hurricane](docs/screenshots/hurricane.png) |
 | ![Ghost captain in the Cursed Armada](docs/screenshots/armada.png) | ![The Kraken](docs/screenshots/kraken.png) |
+| ![Crew on deck, helm wheel and guns](docs/screenshots/deck.png) | ![Low-water bow cam](docs/screenshots/bow-cam.png) |
+| ![The Captain's Logbook](docs/screenshots/logbook.png) | ![Crew shanty lyric banner](docs/screenshots/shanty.png) |
 | ![Port Tortuga shipwright](docs/screenshots/shipwright.png) | ![Title: three lanterns, three voyages](docs/screenshots/title.png) |
 
 ## Play
@@ -19,6 +21,10 @@ npm start
 ```
 
 Then open <http://localhost:5173>. Any static server works; there is nothing to build. A WebGL 2 browser is required (current Chrome, Edge, Firefox or Safari).
+
+### Captain's Logbook
+
+On launch the logbook asks who takes the helm. Create a captain (name, ship name and a starting flag crest that is flown on sail, flag and ensign) or sign in as an existing one. Each captain keeps their own gold, notoriety rank (*Swab → Deckhand → Privateer → Pirate Lord → Dread Sovereign*), shipwright refits, livery, raised relics, ghost captains beaten, ships sunk and boarded, and playtime. The game saves every 15 seconds at sea, on every payout, and when the page closes. **Export captain (.json)** downloads a backup; **Import save** restores it in any browser. Reloading the same tab continues the same captain; a new tab asks again. Open the logbook from the title or the captain chip in the HUD.
 
 ### Three voyages
 
@@ -42,6 +48,9 @@ Then open <http://localhost:5173>. Any static server works; there is nothing to 
 | **L** | Douse or light the lanterns (stealth at night) |
 | **R** | Bow mortar (after the swivels-and-mortar refit) |
 | **T** | Change the weather (Voyage) |
+| **C** | Camera: tactical helm cam → low-water bow cam → cinematic battle cam |
+| **M** | Crew shanties on or off (foley and guns stay) |
+| **N** | Next shanty |
 | **Esc** | Heave to (pause), settings, shipwright |
 | **?** | The captain's book: controls, glossary, how the sea works, and the guided tour |
 | Arrow keys | Turn the camera without a mouse |
@@ -88,6 +97,10 @@ js/entities/enemiesAndMonsters.js  Sloops, merchants, frigates, raiders, ghost g
 js/combat/ballisticsAndFX.js  Projectiles, kegs, particles, splinters, plumes, rings, shake, hit-stop, aiming ribbon
 js/ui/hud.js, guide.js, shipyardAndMap.js  HUD, first-run guide and help, shipwright, 3D compass, spyglass
 js/audio/navalAudio.js     Web Audio synthesis: sea, wind, rain, creaks, guns, thunder, score
+js/audio/seaShanties.js    The crew's four shanties: formant voices, chorus, stomps, claps, concertina, fiddle
+js/data/profileManager.js  Captain profiles, notoriety ranks, auto-save, export/import (pure, unit-tested)
+js/camera/cinematicCam.js  Bow cam, battle cam, 0.35x slow-motion ball tracking
+js/ui/captainsLog.js       The Captain's Logbook screen
 ```
 
 ### The sea
@@ -107,6 +120,22 @@ js/audio/navalAudio.js     Web Audio synthesis: sea, wind, rain, creaks, guns, t
 - Broadsides fire **bow to stern, 45 ms apart**. Each gun gets a muzzle flash with a real point-light burst from a fixed pool, a star-burst sprite, sparks, a smoke bank that drifts downwind, a shockwave ring and recoil. Hits throw splinters and smoke, and can start deck fires. Misses raise towering plumes. Magazine hits trigger a **65 ms hit-stop**. Camera shake is trauma-squared and pushed along the blast direction.
 - Enemy captains spot you by lookout range (shrinks at night with lanterns doused, and in fog), searchlight cones, gunfire and damage. They close, hold you on the beam at their preferred range, lead their shots, steer off the rocks, and flee when wounded (merchants run sooner).
 - **The Kraken** has six tentacles, each a 14-joint FABRIK chain with an S-curve ripple and a hooked tip. They rise, sway, wind up and slam the deck, or reach and grip the hull, which slows you and crushes the timbers. Shoot the glowing weak spots to kill each arm.
+
+### Crew shanties
+
+`js/audio/seaShanties.js` sings four traditional, public-domain shanties: *Drunken Sailor*, *Spanish Ladies*, *Leave Her, Johnny* and *Roll the Old Chariot*. A soloist leads the verse lines and the crew answers on the others and on every chorus. Each voice is a sawtooth plus triangle through three vowel formant filters with delayed vibrato; the chorus adds a baritone octave and a harmony a third below. Deck stomps land on the strong beats, handclaps between them, a concertina drone swells under each stanza, and a fiddle doubles the choruses. When you're out of combat with at least half sail set, the crew strikes up after five seconds of cruising and the score ducks under them. The moment a hostile ship closes, a gun fires or the Kraken rises, they stop, the bosun calls *"Man the guns, Captain!"* (Web Speech, where available) over a war drum, and the lyric banner shows the call. **M** silences the crew without muting the sea or the guns; **N** skips to the next song.
+
+### Cameras
+
+`js/camera/cinematicCam.js` adds two views to the helm cam. The **low-water bow cam** skims a metre over the crests ahead of the stem, looking up at the prow and the canvas. The **cinematic battle cam** sweeps low broadside arcs; with an enemy within 500 m it frames the duel across your deck. Fire a full broadside (seven or more guns) in this mode and time drops to **0.35×** while the camera rides behind the middle ball into the target, then cuts back. A long-range kill (over 140 m) earns a short slow-motion look at the stricken ship. The HUD dims while a cinematic view is up.
+
+### Close-up craft
+
+The brigantine now has a raised quarterdeck and forecastle with turned balustrades and steps, gilded wales, a stern gallery with gilt frames, a carved crest and quarter galleries, guns run out on carriages through ports in the bulwark, ratlines climbing every mast to the tops and crosstrees, fore-and-aft stays and backstays, a bowsprit with its jib (a true triangular cloth), a spoked helm wheel and a hinged rudder that both turn with **A/D**, masthead pennants on every mast and a stern ensign carrying your crest, brass deck lanterns, hatch gratings, a capstan, casks and the ship's boat. Ten low-poly crew stand at the helm, the guns, on the ratlines, in the fore top and at the bow; they counter-lean against the roll, bend their knees in a seaway, and gun crews jump back with the recoil. Boarding (**F**) throws four iron grapnels that arc across and pull taut ropes between the hulls.
+
+### Distance and the horizon
+
+Ships within 420 m are drawn in full. Out to 1.5 km they lose deck detail and their sails update a third as often. Beyond that they are not drawn at all; the simulation keeps sailing them. The horizon stays alive with cheap, hazy ship silhouettes that always sail kilometres off, and gulls wheel over your masts by day. The sea, the islands, the ships, the particles and the sky's horizon band now share one fog law, so distant land sits on the sea and melts into the haze instead of hanging in front of it. The water mirrors the sky with Schlick Fresnel, takes extra upwelling light from the sky, and breaks sunlight into glitter from a finer ripple layer.
 
 ### Sound
 
@@ -135,7 +164,7 @@ Signature pieces: **gunport racks** whose lids swing open as each gun is loaded;
 npm test
 ```
 
-Runs 46 unit tests on the pure simulation: wave inversion and steepness, sea heights per weather, the sailing polar and in-irons behaviour, ballistics, damage per shot type, listing, boarding, the shipwright economy and save validation, AI tactics, FABRIK, cloth, weather blending and modes.
+Runs 55 unit tests on the pure simulation, the captain profiles (create, persist, rank, migrate a pre-logbook save, export/import, repair broken stores) and the shanty data (bars, pitches): wave inversion and steepness, sea heights per weather, the sailing polar and in-irons behaviour, ballistics, damage per shot type, listing, boarding, the shipwright economy and save validation, AI tactics, FABRIK, cloth, weather blending and modes.
 
 ```powershell
 npx playwright install chromium
@@ -145,7 +174,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Runs Playwright against a static server with SwiftShader, driving the game through `window.__bh` (`advance(seconds)`, `press(code)`, `spawn(kind)`, `kraken()`, `start(mode)` and so on). It covers sailing and trim, in irons, buoyancy in a hurricane, lanterns and weather, a 45-second random-input stress test, the rolling broadside, chainshot and grapeshot, boarding, kegs, enemy return fire, the Kraken, all three modes, relics and the ghost galleon, sinking and retrying, the shipwright, the guide (invite → tour across screens → Esc → never shown again), the help drawer, keyboard navigation, pause, and no overflow at 375 px.
+Runs Playwright against a static server with SwiftShader, driving the game through `window.__bh` (`advance(seconds)`, `press(code)`, `spawn(kind)`, `kraken()`, `start(mode)` and so on). It covers sailing and trim, in irons, buoyancy in a hurricane, lanterns and weather, a 45-second random-input stress test, the rolling broadside, chainshot and grapeshot, boarding, kegs, enemy return fire, the Kraken, all three modes, relics and the ghost galleon, sinking and retrying, the shipwright, the guide (invite → tour across screens → Esc → never shown again), the help drawer, keyboard navigation, pause, and no overflow at 375 px. `upgrade.spec.js` covers this release: creating a captain on launch and finding them (gold, relics, rank, crest) after a reload; a second captain, switching, and export → strike → import; shanties starting after a cruise, **N**, **M**, and the bosun's callout when a frigate closes; **Q/E** broadsides with smoke, plumes and live audio; **C** cycling the cameras and the 0.35× tracking shot; the crew, wheel, rudder and grappling hooks; and the distance detail levels.
+
+`node tests/smoke.mjs http://localhost:5173` is a 30-second headless check: it creates a captain through the logbook, sails, and reports console errors and WebGL warnings.
 
 ```powershell
 npm run screenshots
@@ -171,6 +202,9 @@ To play offline, download `https://esm.sh/three@0.187.0` (or the `three` npm pac
 - Shadows only cover the area around your ship (a ±55 m shadow camera follows you).
 - Ships collide with islands and each other as circles, not hull shapes.
 - No gamepad support yet.
+- The four shanties are simplified arrangements of the traditional tunes, sung by synthesised vowels, not words. The bosun's spoken callout uses the browser's Web Speech voice where one exists; otherwise the war drum and the banner carry it.
+- Captains live in this browser's localStorage. Clearing site data deletes them, so export a backup first.
+- Headless Chrome (SwiftShader) prints "GPU stall due to ReadPixels" driver notices while it copies the WebGL canvas to its software compositor. The game never reads pixels back; `tests/smoke.mjs` counts these separately.
 - The pointer is captured on the first click at sea. Press **Esc** to release it (this also pauses).
 
 ## Licence

@@ -43,3 +43,14 @@ A complete, zero-build, zero-asset 3D naval action-adventure in Three.js r187 th
 - Gamepad controls.
 - A minimap or chart table screen.
 - Fully vendored Three.js for offline play.
+
+## Release 2 (polish, immersion, persistence)
+
+| # | Milestone | Status |
+|---|---|---|
+| 8 | Captain's Logbook: profiles, ranks, auto-save, export/import (`js/data/profileManager.js`, unit-tested) | Done |
+| 9 | Crew shanties with context triggers, lyric banner, M/N (`js/audio/seaShanties.js`) | Done |
+| 10 | Close-up craft: rigging, helm, rudder, ensign, deck furniture, crew, grapnels | Done |
+| 11 | Cinematic cameras and 0.35× tracking (`js/camera/cinematicCam.js`) | Done |
+| 12 | Distance detail, horizon life, unified fog, sky-reflecting water | Done |
+| 13 | Headless verification (`tests/e2e/upgrade.spec.js`, `tests/smoke.mjs`) | Done |

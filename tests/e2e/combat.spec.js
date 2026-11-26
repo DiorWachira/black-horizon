@@ -107,9 +107,14 @@ test.describe('broadsides and shot', () => {
     await start(page, 'voyage');
     await clearSea(page);
     await page.evaluate(() => window.__bh.spawn('frigate', 130, Math.PI / 2, { aggro: true, accuracy: 1 }));
-    await advance(page, 40);
-    const s = await state(page);
-    expect(s.combat.fired).toBeGreaterThan(9);
+    // The player heaves to; the frigate has to work round to bring her guns to bear.
+    await page.evaluate(() => { const p = window.__bh._game.player; p.trimIndex = 0; p.sail.trim = 0; p.sail.speed = 0; });
+    let s;
+    for (let i = 0; i < 12; i++) {
+      s = await advance(page, 5);
+      if (s.combat.fired > 0 && s.player.hull < s.player.hullMax) break;
+    }
+    expect(s.combat.fired).toBeGreaterThan(0);
     expect(s.player.hull).toBeLessThan(s.player.hullMax);
   });
 

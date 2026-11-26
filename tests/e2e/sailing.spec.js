@@ -84,10 +84,13 @@ test.describe('sailing', () => {
     await press(page, 'KeyL'); await advance(page, 0.2);
     expect((await state(page)).player.lanterns).toBe(false);
     await expect(page.locator('#lamp-state')).toHaveText('Dark');
-    const w0 = (await state(page)).weather;
+    expect((await state(page)).weather.from).toBe('noon');
     await press(page, 'KeyT'); await advance(page, 7);
-    const w1 = (await state(page)).weather;
-    expect(`${w1.from}>${w1.to}`).not.toBe(`${w0.from}>${w0.to}`);
+    await press(page, 'KeyT'); await advance(page, 7);
+    const w = (await state(page)).weather;
+    expect(w.to).toBe('midnight');
+    expect(w.u).toBeGreaterThan(0.9);
+    expect(w.night).toBeGreaterThan(0.8);
   });
 
   test('random-input stress: 45 s of helm, guns and kegs leave everything finite', async ({ page }) => {

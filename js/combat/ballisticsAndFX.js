@@ -88,7 +88,8 @@ class Particles {
             c *= 3.0;
           }
           a *= vMisc.y;
-          float fog = exp(-pow(vDist * uFogDensity, 1.6));
+          float fd = vDist * uFogDensity;
+          float fog = exp(-fd * fd);
           ${additive ? 'c *= fog;' : 'c = mix(uFogColor, c, fog);'}
           if (a < 0.003) discard;
           gl_FragColor = vec4(c, a);
@@ -474,7 +475,7 @@ export class Combat {
     const au = this.ribbon.geometry.attributes.aU.array;
     const n = pts.length;
     // Ribbon lies flat-ish: widen across the ship's length axis.
-    const wx = Math.sin(h) * 0.9, wz = Math.cos(h) * 0.9;
+    const wx = Math.sin(h) * 0.35, wz = Math.cos(h) * 0.35;
     for (let i = 0; i < this.ribbonN; i++) {
       const p = pts[Math.min(i, n - 1)];
       pos[i * 6] = p.x - wx; pos[i * 6 + 1] = p.y; pos[i * 6 + 2] = p.z - wz;
@@ -484,7 +485,7 @@ export class Combat {
     this.ribbon.geometry.attributes.position.needsUpdate = true;
     this.ribbon.geometry.attributes.aU.needsUpdate = true;
     this.ribbonUniforms.uLen.value = n;
-    this.ribbonUniforms.uAlpha.value = ready ? 0.7 : 0.28;
+    this.ribbonUniforms.uAlpha.value = ready ? 0.5 : 0.2;
     this.ribbonUniforms.uColor.value.set(ready ? '#f2a33a' : '#9fb0bb');
     // Landing strip from the bow gun's splash to the stern gun's.
     const land = pts[n - 1];
@@ -579,7 +580,7 @@ export class Combat {
           done = true;
         } else if (b.age > 8) done = true;
       }
-      if (done) this.balls.splice(i, 1);
+      if (done) { b.done = true; this.balls.splice(i, 1); }
     }
 
     // Kegs: bob on the swell, arm after a moment, blow when a hull comes near.

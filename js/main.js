@@ -20,6 +20,11 @@ import { NavalAudio } from './audio/navalAudio.js';
 import { Hud } from './ui/hud.js';
 import { Guide, HelpDrawer, guideSeen } from './ui/guide.js';
 import { Shipyard, BrassCompass, Spyglass } from './ui/shipyardAndMap.js';
+import { ProfileManager, rankFor } from './data/profileManager.js';
+import { CaptainsLog } from './ui/captainsLog.js';
+import { ShantyChoir } from './audio/seaShanties.js';
+import { CinematicCam } from './camera/cinematicCam.js';
+import { createHorizonLife } from './world/archipelago.js';
 
 const params = new URLSearchParams(location.search);
 const LOWFX = params.has('lowfx');
@@ -38,11 +43,16 @@ function fault(msg) {
 
 // ---------------------------------------------------------------- Save
 
-function loadSave() {
-  try { return sanitizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch { return defaultSave(); }
+// Saves belong to the active captain in the Captain's Logbook (js/data/profileManager.js).
+let PROFILES = null;
+function safeStorage(kind) {
+  try { const s = window[kind]; const k = '__bh_probe'; s.setItem(k, '1'); s.removeItem(k); return s; } catch {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  }
 }
 function writeSave(s) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* storage full or private: keep playing */ }
+  if (PROFILES?.active) PROFILES.saveActive(s);
 }
 
 // ---------------------------------------------------------------- Renderer
@@ -53,7 +63,10 @@ function hasWebGL2() {
 
 class Game {
   constructor() {
-    this.save = loadSave();
+    this.profiles = PROFILES;
+    const captain = PROFILES.sessionCaptain() || PROFILES.active;
+    this.captain = captain;
+    this.save = captain ? captain.save : defaultSave();
     this.quality = LOWFX ? 'low' : this.save.settings.quality;
     this.low = this.quality === 'low';
     this.rng = makeRng(SEED * 7919 + 3);
@@ -120,6 +133,7 @@ class Game {
     // Ships, combat, monsters.
     setLoading('Laying the keel…');
     this.player = new PlayerBrigantine(this.scene, this.save);
+    if (this.captain) this.player.name = this.captain.ship;
     this.enemies = [];
     this.combat = new Combat(this.scene, this.sky, { lowfx: LOWFX || this.low, rng: this.rng });
     this.kraken = new Kraken(this.scene);
@@ -180,7 +194,27 @@ class Game {
     this.wakes = [];
     this.bannerQueue = [];
     this.lastBossFrac = 1;
-    this.grapple = this.makeGrappleLines();
+    this.cam = new CinematicCam();
+    this.choir = new ShantyChoir(this.audio);
+    this.choir.onLine = (title, text, chorus) => this.showShanty(title, text, chorus);
+    this.choir.onStop = (callout) => this.shantyStopped(callout);
+    this.cruiseT = 0;
+    this.autosaveT = 0;
+    this.horizon = createHorizonLife(this.scene, this.rng);
+    this.log = new CaptainsLog({
+      pm: PROFILES,
+      onSelect: (p, isNew) => this.useProfile(p, isNew),
+      beforeExport: () => this.saveProgress(),
+      click: () => this.audio.click(),
+    });
+    $('btn-captain').addEventListener('click', () => { this.saveProgress(); this.log.open(); });
+    $('hud-captain').addEventListener('click', () => { this.saveProgress(); this.releaseLock(); if (this.phase === 'play') this.pause(true); $('pause').close(); this.log.open(); });
+    $('btn-cam').addEventListener('click', () => this.cycleCam());
+    $('btn-shanty').addEventListener('click', () => this.toggleShanties());
+    $('btn-shanty-next').addEventListener('click', () => this.nextShanty());
+    window.addEventListener('pagehide', () => this.saveProgress());
+    this.refreshCaptain();
+    this.updateShantyButton();
 
     this.bindInput();
     this.setupGuide();
@@ -235,16 +269,6 @@ class Game {
     return { scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), uniforms };
   }
 
-  makeGrappleLines() {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 2 * 3), 3));
-    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#3a2c1c' }));
-    lines.visible = false;
-    lines.frustumCulled = false;
-    this.scene.add(lines);
-    return lines;
-  }
-
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
@@ -258,7 +282,7 @@ class Game {
   // ------------------------------------------------------------ Input
 
   bindInput() {
-    const gameKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyL', 'KeyR', 'KeyT', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+    const gameKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyL', 'KeyR', 'KeyT', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyC', 'KeyM', 'KeyN', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
     window.addEventListener('keydown', (e) => {
       if (e.target.closest?.('input, select, textarea')) return;
       if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) {
@@ -337,7 +361,7 @@ class Game {
   }
 
   anyDialogOpen() {
-    return ['pause', 'yard', 'end', 'help'].some((id) => $(id).open);
+    return ['pause', 'yard', 'end', 'help', 'logbook'].some((id) => $(id).open);
   }
 
   releaseLock() {
@@ -498,8 +522,10 @@ class Game {
     this.kraken.dismiss();
     this.combat.clear();
     this.boarding = null;
-    this.grapple.visible = false;
+    this.player.clearGrapples();
     this.bossShip = null;
+    this.cam.endTrack();
+    if (this.choir?.playing) this.choir.stop(false);
     this.vortex.strength = 0; this.vortex.depth = 0;
     this.arenaWall.object.visible = false;
     this.vortexWall.object.visible = false;
@@ -598,8 +624,7 @@ class Game {
   completeBounty(extra = '') {
     const b = this.bounty;
     if (!b) return;
-    this.player.gold += b.reward;
-    this.runStats.gold += b.reward;
+    this.earn(b.reward);
     this.hud.banner('Bounty paid', `${b.reward.toLocaleString()} gold`, '', 3);
     this.hud.toast(`${b.title}: done. ${extra}`, 'gold');
     this.audio.coins();
@@ -640,8 +665,7 @@ class Game {
         r.taken = true;
         r.group.visible = false;
         this.save.relics++;
-        p.gold += 160;
-        this.runStats.gold += 160;
+        this.earn(160);
         this.combat.splash(r.x, r.z, 1.2);
         this.hud.banner('A cursed relic is raised', `Relic ${this.save.relics} of 7`, 'curse', 3);
         this.hud.toast('The compass needle shivers. Something stirs in the deep.', 'curse');
@@ -734,8 +758,7 @@ class Game {
       // Boss down.
       const cap = GHOST_CAPTAINS[a.boss];
       const gold = 400 + a.boss * 200;
-      p.gold += gold;
-      this.runStats.gold += gold;
+      this.earn(gold);
       p.hull = Math.min(p.hullMax, p.hull + p.hullMax * 0.4);
       p.kegs = p.stats.kegs;
       this.hud.banner('Laid to rest', `${cap.name}`, 'curse', 3.5);
@@ -794,8 +817,7 @@ class Game {
       g.active = false;
       g.between = 5;
       const w = gauntletWave(g.wave);
-      p.gold += w.bonus;
-      this.runStats.gold += w.bonus;
+      this.earn(w.bonus);
       p.hull = Math.min(p.hullMax, p.hull + p.hullMax * 0.2);
       p.kegs = Math.min(p.stats.kegs, p.kegs + 2);
       this.hud.banner(`Wave ${g.wave} survived`, `${w.bonus} gold`, '', 2.6);
@@ -884,6 +906,146 @@ class Game {
     setTimeout(() => d.showModal(), kind === 'victory' ? 600 : 1600);
   }
 
+  // ------------------------------------------------------------ Captains
+
+  /** Switch to a captain from the logbook: their gold, refits, livery and settings. */
+  useProfile(profile, isNew = false) {
+    if (this.captain && this.captain.id !== profile.id) this.saveProgress();
+    this.captain = profile;
+    this.save = profile.save;
+    const p = this.player;
+    p.gold = this.save.gold;
+    p.name = profile.ship;
+    p.applyStats(this.save.upgrades);
+    p.repairAll();
+    p.applyLook(this.save.look);
+    this.audio.volume = this.save.settings.volume;
+    this.audio.musicVolume = this.save.settings.music;
+    $('set-volume').value = this.save.settings.volume;
+    $('set-music').value = this.save.settings.music;
+    $('set-quality').value = this.save.settings.quality;
+    this.refreshCaptain();
+    this.refreshTitle();
+    this.updateShantyButton();
+    if (this.phase !== 'title') this.toTitle();
+    this.hud.toast(isNew ? `Captain ${profile.captain} signs the log. Fair winds.` : `Welcome back, Captain ${profile.captain}.`, 'gold');
+    if (!guideSeen()) this.guide.showInvite();
+  }
+
+  refreshCaptain() {
+    const c = this.captain;
+    const r = rankFor(this.save);
+    const name = c ? `Captain ${c.captain}` : 'Sign the log';
+    const rank = c ? `${r.name} · ${c.ship}` : 'No captain yet';
+    $('title-captain').textContent = name; $('title-rank').textContent = rank;
+    $('hud-captain-name').textContent = name; $('hud-rank').textContent = r.name;
+    this.lastRank = this.lastRank ?? r.name;
+    if (r.name !== this.lastRank) {
+      this.lastRank = r.name;
+      if (this.phase === 'play') this.hud.banner('The taverns whisper your name', `Captain ${c?.captain ?? ''}, ${r.name}`, '', 3.5);
+    }
+  }
+
+  /** Gold won at sea counts toward plunder, notoriety and rank. */
+  earn(gold) {
+    this.player.gold += gold;
+    this.runStats.gold += gold;
+    this.save.stats.plundered += gold;
+    this.refreshCaptain();
+  }
+
+  // ------------------------------------------------------------ Camera modes
+
+  cycleCam() {
+    const name = this.cam.cycle();
+    const tag = $('cammode');
+    tag.textContent = `${name} (C)`;
+    tag.hidden = false;
+    clearTimeout(this.camTagT);
+    this.camTagT = setTimeout(() => { tag.hidden = true; }, 2200);
+    document.body.classList.toggle('cine', this.cam.mode !== 0);
+    this.audio.click();
+  }
+
+  // ------------------------------------------------------------ Shanties
+
+  shantiesOn() { return this.save.settings.shanties !== false; }
+
+  toggleShanties() {
+    this.save.settings.shanties = !this.shantiesOn();
+    if (!this.shantiesOn() && this.choir.playing) this.choir.stop(false);
+    this.cruiseT = this.shantiesOn() ? 4 : 0;
+    this.updateShantyButton();
+    this.hud.toast(this.shantiesOn() ? 'The crew may sing again.' : 'Silence on deck: no more shanties.');
+    writeSave(this.save);
+  }
+
+  nextShanty() {
+    if (!this.shantiesOn()) { this.toggleShanties(); }
+    this.audio.init();
+    const song = this.choir.next();
+    if (!this.choir.playing && this.phase === 'play' && !this.hostileNear()) this.choir.start(this.choir.songIndex);
+    this.hud.toast(`Next shanty: ${song.title}.`);
+  }
+
+  updateShantyButton() {
+    const on = this.shantiesOn();
+    $('btn-shanty').setAttribute('aria-pressed', String(on));
+    $('shanty-toggle-label').textContent = on ? 'Crew shanties on' : 'Crew shanties off';
+  }
+
+  showShanty(title, text, chorus) {
+    const box = $('shanty');
+    box.dataset.quiet = 'false';
+    $('shanty-title').textContent = `${title}${chorus ? ' · all hands' : ''}`;
+    const line = $('shanty-line');
+    line.dataset.tone = '';
+    line.textContent = text;
+  }
+
+  shantyStopped(callout) {
+    const box = $('shanty');
+    if (callout) {
+      box.dataset.quiet = 'false';
+      $('shanty-title').textContent = 'The bosun';
+      const line = $('shanty-line');
+      line.dataset.tone = 'callout';
+      line.textContent = 'Man the guns, Captain!';
+      clearTimeout(this.calloutT);
+      this.calloutT = setTimeout(() => { if (!this.choir.playing) box.dataset.quiet = 'true'; }, 2600);
+    } else box.dataset.quiet = 'true';
+  }
+
+  hostileNear() {
+    const p = this.player;
+    if (this.kraken.active || this.boarding) return true;
+    if (this.t - this.playerFiredAt < 12) return true;
+    return this.enemies.some((e) => e.alive && e.aggro && !e.surrendered && Math.hypot(e.x - p.x, e.z - p.z) < 480);
+  }
+
+  /** Out of combat with canvas set, the crew strikes up after a few seconds; combat cuts them off. */
+  updateShanties(dt) {
+    const box = $('shanty');
+    const play = this.phase === 'play';
+    box.hidden = !(play || this.phase === 'tour' || this.phase === 'paused');
+    if (!play) {
+      if (this.choir.playing && (this.phase === 'title' || this.phase === 'end' || this.phase === 'yard')) this.choir.stop(false);
+      return;
+    }
+    const hostile = this.hostileNear();
+    if (hostile) {
+      if (this.choir.playing) this.choir.stop(true);
+      this.cruiseT = 0;
+    } else if (this.shantiesOn() && this.player.alive && this.player.sail.trim >= 0.5) {
+      this.cruiseT += dt;
+      if (this.cruiseT > 5 && !this.choir.playing && this.audio.enabled) this.choir.start();
+    } else {
+      this.cruiseT = 0;
+      if (this.choir.playing) this.choir.stop(false);
+    }
+    this.audio.duck(this.choir.playing);
+  }
+
   // ------------------------------------------------------------ Weather
 
   cycleWeather() {
@@ -935,11 +1097,11 @@ class Game {
     this.sun.target.position.set(p.x, 0, p.z);
     this.sun.color.setRGB(...w.sunColor, THREE.SRGBColorSpace);
     this.sun.intensity = w.sunPower * (1 - w.cloud * 0.55) * 1.1 + this.lightning.state.flash * 2.5;
-    this.hemi.color.setRGB(...w.zenith, THREE.SRGBColorSpace).lerp(new THREE.Color(1, 1, 1), 0.25);
+    this.hemi.color.setRGB(...w.zenith, THREE.SRGBColorSpace).lerp(WHITE, 0.25);
     this.hemi.groundColor.setRGB(...w.deep, THREE.SRGBColorSpace);
     this.hemi.intensity = 0.55 * w.ambient + 0.35 + this.lightning.state.flash * 1.5;
     this.scene.fog.color.setRGB(...w.fog, THREE.SRGBColorSpace);
-    this.scene.fog.density = w.fogDensity * 1.25;
+    this.scene.fog.density = w.fogDensity;
     this.renderer.toneMappingExposure = w.exposure;
     this.scene.environmentIntensity = 0.35 + 0.5 * w.ambient;
     // Lightning.
@@ -1002,6 +1164,9 @@ class Game {
         else this.hud.toast('The keg rack is empty. Restock at Port Tortuga.', 'danger');
       }
       if (ed.has('KeyR')) this.fireMortar();
+      if (ed.has('KeyC')) this.cycleCam();
+      if (ed.has('KeyM')) this.toggleShanties();
+      if (ed.has('KeyN')) this.nextShanty();
       if (ed.has('KeyF')) this.interact();
     } else if (this.phase === 'title') {
       // Autopilot: hold a broad reach and steer clear of land.
@@ -1018,7 +1183,7 @@ class Game {
       p.sail.speed = Math.min(p.sail.speed, 2.2);
       p.hull = Math.max(0, p.hull - dt * 1.1 * this.kraken.grips * (1 - p.armor));
     }
-    p.releaseShots(now, (v, g, side) => this.emitShot(v, g, side));
+    p.releaseShots(now, (v, g, side, index) => this.emitShot(v, g, side, index));
     const ctx = { player: p, night: this.weather.night, fog: Math.min(1, this.weather.fogDensity * 400), t: this.t, colliders: this.colliders, playerFiredAt: this.playerFiredAt, now };
     for (const e of this.enemies) {
       const shot = playing || this.phase === 'end' ? e.think(dt, ctx) : null;
@@ -1148,8 +1313,11 @@ class Game {
   playerBroadside(side, elev) {
     const p = this.player;
     this.pendingElevation = elev;
+    const loaded = p.loadedCount(side);
     if (p.fireBroadside(side, this.t)) {
       this.playerFiredAt = this.t;
+      // A full (or nearly full) broadside earns the slow-motion tracking shot.
+      this.trackBall = loaded >= 7 ? Math.floor(loaded / 2) : -1;
       this.audio.setMood(this.mode === 'voyage' ? 'battle' : this.audio.mood);
       this.lastCombat = this.real;
     } else if (p.loadedCount(side) === 0) {
@@ -1157,10 +1325,11 @@ class Game {
     }
   }
 
-  emitShot(v, g, side) {
+  emitShot(v, g, side, index) {
     const p = this.player;
     if (v === p) {
       this.combat.fireGun(p, g, side, this.pendingElevation ?? this.gunElevation(), this.ammo, { isPlayer: true });
+      if (index === this.trackBall) { this.trackBall = -1; this.cam.onBroadside([this.combat.balls[this.combat.balls.length - 1]]); }
       const sx = side === 'port' ? Math.cos(p.heading) : -Math.cos(p.heading);
       const sz = side === 'port' ? -Math.sin(p.heading) : Math.sin(p.heading);
       this.combat.addShake(0.12, -sx, -sz);
@@ -1242,10 +1411,11 @@ class Game {
     s.counted = true;
     if (owner !== this.player && !this.kegKill) return;
     const gold = plunderValue(s.kind, false, this.rng);
-    this.player.gold += gold;
-    this.runStats.gold += gold;
+    this.earn(gold);
     this.runStats.kills++;
     this.kills++;
+    this.save.stats.sunk++;
+    this.cam.onKill(s, Math.hypot(s.x - this.player.x, s.z - this.player.z));
     this.hud.toast(`${s.name} is going down. ${gold} gold of salvage.`, 'gold');
     this.audio.coins();
     if (s.bounty && this.bounty === s.bounty && s.bounty.kind === 'sink') this.completeBounty();
@@ -1259,6 +1429,7 @@ class Game {
     const t = this.boardTarget();
     if (t) {
       this.boarding = { ship: t, t: 0 };
+      p.launchGrapples(t);
       this.hud.toast(`Grapples away! Boarding the ${t.name}.`, 'gold');
       this.audio.woodHit(t.x, t.z, 0.6);
       return;
@@ -1291,14 +1462,14 @@ class Game {
   finishBoarding() {
     const B = this.boarding;
     this.boarding = null;
-    this.grapple.visible = false;
+    setTimeout(() => this.player.clearGrapples(), 1400);
     const e = B.ship;
-    if (!e.alive) return;
+    if (!e.alive) { this.player.clearGrapples(); return; }
     const p = this.player;
     const gold = plunderValue(e.kind, true, this.rng);
-    p.gold += gold;
-    this.runStats.gold += gold;
+    this.earn(gold);
     this.runStats.kills++;
+    this.save.stats.boarded++;
     p.hull = Math.min(p.hullMax, p.hull + p.hullMax * 0.35);
     p.crew = Math.min(p.crewMax, p.crew + 6);
     p.kegs = Math.min(p.stats.kegs, p.kegs + 1);
@@ -1353,20 +1524,17 @@ class Game {
     }
     this.combat.kegs.slice(0, 3).forEach((k, i) => glow[i + 1].set(k.x, k.z, 3, 0.25 * w.night + 0.05));
 
-    // Grapple lines while boarding.
-    if (this.boarding) {
-      const e = this.boarding.ship;
-      const pos = this.grapple.geometry.attributes.position.array;
-      for (let i = 0; i < 6; i++) {
-        const u = (i / 5 - 0.5) * 0.6;
-        _tmp.set(0, p.model.shape.freeboard + 0.5, u * p.length); p.model.body.localToWorld(_tmp);
-        pos.set([_tmp.x, _tmp.y, _tmp.z], i * 6);
-        _tmp.set(0, e.model.shape.freeboard + 0.5, u * e.length); e.model.body.localToWorld(_tmp);
-        pos.set([_tmp.x, _tmp.y, _tmp.z], i * 6 + 3);
-      }
-      this.grapple.geometry.attributes.position.needsUpdate = true;
-      this.grapple.visible = true;
+    // Grappling hooks fly and the ropes draw taut while boarding.
+    if (p.grapples) p.updateGrapples(dt);
+
+    // Distance detail: near ships in full, mid-distance ships simplified, far ships not drawn.
+    for (const e of this.enemies) {
+      const d = Math.hypot(e.x - this.camera.position.x, e.z - this.camera.position.z);
+      e.lod = d > 1500 ? 2 : d > 420 ? 1 : 0;
+      if (e.fog) e.fog.object.visible = e.lod < 2;
     }
+    this.horizon.update(dt, this.camera, this.scene.fog.color, w, this.phase === "title" ? null : p.root.position);
+    this.updateShanties(dt);
 
     // Spyglass, camera, aim ribbon.
     const spyOn = this.phase === 'play' && this.mouse.spy;
@@ -1377,7 +1545,7 @@ class Game {
     const aim = this.combat.updateAim(p, side, this.gunElevation(), this.ammo, (x, z) => this.waterAt(x, z), p.loadedCount(side) > 0, playing && p.alive && spy < 0.5);
 
     // HUD snapshot.
-    if (this.phase !== 'title') {
+    if (this.phase !== 'title' && this.mode !== 'title') {
       const comp = this.compassTarget();
       const snap = {
         player: p, t: this.real, windAngle: this.windAngle, windSpeed: this.windSpeed || 8, gold: p.gold, relics: this.save.relics,
@@ -1514,6 +1682,16 @@ class Game {
       cam.updateProjectionMatrix();
       return;
     }
+    // Low bow and cinematic battle cams (and slow-motion tracking) take over here.
+    const camOn = this.phase === 'play' || this.phase === 'tour' || this.phase === 'paused' || this.phase === 'helpopen' || this.phase === 'end';
+    if (camOn && spy < 0.05 && this.cam.update({ player: p, enemies: this.enemies, waterAt: (x, z) => this.waterAt(x, z), dt, t: this.real })) {
+      this.cam.apply(cam);
+      this.combat.shakeOffset(this.real, _tmp3);
+      cam.position.add(_tmp3.multiplyScalar(0.6));
+      return;
+    }
+    this.cam.pos.copy(cam.position);
+    this.cam.look.copy(p.root.position);
     // Ease the view back behind the ship when the mouse is idle.
     if (this.real - this.mouse.lastMove > 4 && !this.mouse.dragging && spy < 0.1) {
       const behind = p.heading + Math.PI;
@@ -1573,7 +1751,8 @@ class Game {
         // Hit-stop: the world holds its breath for a few frames.
         this.combat.hitStop -= dt;
       } else {
-        this.acc += dt;
+        this.acc += dt * this.cam.timeScale;
+        if (this.phase === 'play') { this.save.stats.playtime += dt; this.autosaveT += dt; if (this.autosaveT > 15) { this.autosaveT = 0; this.saveProgress(); } }
         let n = 0;
         while (this.acc >= STEP && n < 6) {
           this.step(STEP);
@@ -1591,6 +1770,7 @@ class Game {
 const _tmp = new THREE.Vector3();
 const _tmp2 = new THREE.Vector3();
 const _tmp3 = new THREE.Vector3();
+const WHITE = new THREE.Color(1, 1, 1);
 
 /** Lerp an already-blended weather object toward a named state. */
 function mixToward(w, s, k) {
@@ -1610,6 +1790,7 @@ function mixToward(w, s, k) {
 
 async function boot() {
   if (!hasWebGL2()) { fault(); return; }
+  PROFILES = new ProfileManager(safeStorage('localStorage'), safeStorage('sessionStorage'));
   let game;
   try {
     game = new Game();
@@ -1626,7 +1807,9 @@ async function boot() {
   document.body.classList.remove('is-loading');
   $('title').hidden = false;
   setTimeout(() => { $('loading').hidden = true; }, 450);
-  if (!guideSeen()) game.guide.showInvite();
+  // The Captain's Logbook opens on launch unless this tab already chose a captain.
+  if (!PROFILES.sessionCaptain()) game.log.open();
+  else if (!guideSeen()) game.guide.showInvite();
   let raf = (t) => { game.loop(t); requestAnimationFrame(raf); };
   requestAnimationFrame(raf);
   if (params.get('mode') && MODES[params.get('mode')]) game.startMode(params.get('mode'), { fromGuide: true });
@@ -1648,7 +1831,12 @@ async function boot() {
         relics: game.save.relics, ammo: game.ammo, aimSide: game.aimSide, gunElevation: game.gunElevation(),
         arena: game.arena ? { boss: game.arena.boss } : null,
         gauntlet: game.gauntlet ? { wave: game.gauntlet.wave, active: game.gauntlet.active } : null,
-        dialogs: ['pause', 'yard', 'end', 'help'].filter((id) => document.getElementById(id).open),
+        dialogs: ['pause', 'yard', 'end', 'help', 'logbook'].filter((id) => document.getElementById(id).open),
+        cam: { mode: game.cam.mode, name: game.cam.name, timeScale: game.cam.timeScale, tracking: game.cam.tracking },
+        shanty: { on: game.shantiesOn(), playing: game.choir.playing, song: game.choir.song.title },
+        captain: game.captain ? { id: game.captain.id, name: game.captain.captain, ship: game.captain.ship, rank: rankFor(game.save).name, stats: { ...game.save.stats } } : null,
+        lods: game.enemies.map((e) => e.lod ?? 0),
+        crew: game.player.model.crew.length,
         guide: game.guide.active,
       };
     },

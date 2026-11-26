@@ -170,6 +170,14 @@ export class Vessel {
     this.root.position.set(this.x, this.y, this.z);
     this.root.rotation.y = this.sail.heading;
     this.model.body.rotation.set(-this.pitch, 0, this.roll, 'YXZ');
+    // Distance detail: far ships are only a hull and canvas in the haze; very far ones are not drawn.
+    const lod = this.lod ?? 0;
+    const wantVisible = lod < 2 && !this.hiddenByPhase;
+    if (this.root.visible !== wantVisible) this.root.visible = wantVisible;
+    if (lod >= 2) return;
+    if (this.model.detail && this.model.detail.visible !== (lod === 0)) this.model.detail.visible = lod === 0;
+    this._frame = (this._frame || 0) + 1;
+    const sailStep = lod === 0 || this._frame % 3 === 0;
     // Apparent wind in the ship frame (x port, z forward).
     const h = this.sail.heading;
     const ws = world.windSpeed;
@@ -196,10 +204,18 @@ export class Vessel {
       _q.setFromRotationMatrix(_m).invert();
       _v.set(awx, 0, awz).applyQuaternion(_q);
       if (s2.holder) s2.holder.rotation.y += (boom * 0.4 - s2.holder.rotation.y) * Math.min(1, dt);
-      sail.update(dt, _v.x, _v.z, trim, t + this.id);
+      if (sailStep) sail.update(lod === 0 ? dt : dt * 3, _v.x, _v.z, trim, t + this.id);
     }
-    flutter(this.model.flag, t + this.id, Math.atan2(lz, -lx), Math.min(1, awSpeed / 14));
-    flutter(this.model.pennant, t * 1.3 + this.id, Math.atan2(lz, -lx), Math.min(1, awSpeed / 14));
+    const flap = Math.min(1, awSpeed / 14);
+    const fa = Math.atan2(lz, -lx);
+    flutter(this.model.flag, t + this.id, fa, flap);
+    for (const pn of this.model.pennants || [this.model.pennant]) flutter(pn, t * 1.3 + this.id + pn.id, fa, flap);
+    flutter(this.model.ensign, t * 1.1 + this.id, fa, flap);
+    // Helm wheel and rudder follow the helm.
+    this.rudderVis = (this.rudderVis ?? 0) + ((this.sail.rudder || 0) - (this.rudderVis ?? 0)) * Math.min(1, dt * 4);
+    if (this.model.wheel) this.model.wheel.rotation.z = -this.rudderVis * 2.4;
+    if (this.model.rudder) this.model.rudder.rotation.y = this.rudderVis * 0.55;
+    if (lod === 0 && this.model.crew?.length) this.animateCrew(dt, t);
     // Guns: lids hinge open when loaded; barrels kick back on firing then run out.
     for (const side of ['port', 'starboard']) {
       for (const g of this.model.guns[side]) {
@@ -210,6 +226,34 @@ export class Vessel {
         const out = g.loaded ? 0.55 : -0.2;
         g.barrel.position.x = g.x - g.side * (0.5 - out - 0.4 * (1 - g.open)) - g.side * g.recoil;
       }
+    }
+  }
+
+  /** Crew brace against the roll, lean into the pitch, and gun crews jump back on recoil. */
+  animateCrew(dt, t) {
+    const roll = this.roll, pitch = this.pitch;
+    const heave = Math.max(-1, Math.min(1, -(this.vy ?? 0) * 0.25));
+    for (const c of this.model.crew) {
+      const { hips, torso, legs, head } = c.group.userData;
+      // Counter-lean keeps heads over feet: the body stays near vertical while the deck tilts.
+      c.group.rotation.z = -roll * 0.75;
+      c.group.rotation.x = pitch * 0.6;
+      const sway = Math.sin(t * 1.7 + c.phase) * 0.04;
+      const bend = 0.12 + Math.abs(roll) * 1.4 + Math.max(0, heave) * 0.25;
+      if (c.role !== 'gunner' && c.role !== 'rigger') {
+        for (const l of legs) { l.knee.rotation.x = bend; l.leg.rotation.x = -bend * 0.5; }
+        hips.position.y = 0.88 - bend * 0.12;
+      }
+      torso.rotation.z = sway + roll * 0.25;
+      head.rotation.y = Math.sin(t * 0.4 + c.phase) * 0.35;
+      if (c.role === 'helm') torso.rotation.y = -(this.rudderVis ?? 0) * 0.25;
+      if (c.role === 'gunner' && c.gun) {
+        const r = c.gun.recoil || 0;
+        c.group.position.x = c.base.x - c.gun.side * r * 1.2;
+        torso.rotation.x = 0.35 + (c.gun.loaded ? 0 : 0.25 * Math.sin(t * 6 + c.phase));
+      }
+      if (c.role === 'rigger') c.group.position.y = c.base.y + Math.sin(t * 0.8 + c.phase) * 0.25;
+      if (c.role === 'hauler') torso.rotation.x = -0.25 - 0.25 * Math.max(0, Math.sin(t * 2.2 + c.phase));
     }
   }
 
